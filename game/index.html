@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Garuda Tactics v5: 12 Classes · 36 Skills · 12 Maps · 13 Enemy Kinds · 3 Bosses · 4 Modes</title>
+<title>Garuda Tactics v6: 12 Classes · 36 Skills · 12 Maps · Synergy Chips · Skill Cards · Shop &amp; Recruit · Boss Rush</title>
 <style>
 html,body{margin:0;padding:0;background:#062a3a;height:100%;overflow:hidden;font-family:Verdana,Geneva,sans-serif}
 #wrap{display:flex;align-items:center;justify-content:center;height:100vh;background:radial-gradient(circle at 50% 30%,#0d5a74,#04202e 75%)}
@@ -15,7 +15,7 @@ canvas{box-shadow:0 18px 60px rgba(0,0,0,.65);border-radius:6px;max-width:100vw;
    order, enemy AI, skills, capture, XP levels, 4-map campaign.
    ============================================================ */
 const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
-const W=1280,H=720, COLS=12, ROWS=9, TILE=64, GX=162, GY=82;
+const W=1280,H=720, COLS=12, ROWS=9, TILE=60, GX=186, GY=82;
 const RX=938,RW=334,RCX=RX+RW/2; // wide right panel: forecast + 3 skill buttons + items
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const dist=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
@@ -119,6 +119,66 @@ const MODES={campaign:'🗺 Campaign',skirmish:'🎲 Skirmish acak',daily:'📅 
 const EVENTS={ambush:{icon:'⚔',label:'Ambush giliran 2'},arrowRain:{icon:'🏹',label:'Hujan panah'},storm:{icon:'⛈',label:'Badai petir'},
  festival:{icon:'🎉',label:'Festival +gold'},eruption:{icon:'🌋',label:'Erupsi gunung'},tide:{icon:'🌊',label:'Pasang naik'}};
 const ITEMS={potion:{icon:'🧪',label:'Potion +14HP'},tonic:{icon:'⚡',label:'Tonic +50 gauge'},ward:{icon:'🛡',label:'Ward +10 shield'}};
+const ROLES={garuda:'Panglima',spear:'Barisan Depan',archer:'Penembak',cavalry:'Penyerbu',cannon:'Artileri',healer:'Penyembuh',
+ keris:'Pembunuh Bayang',dalang:'Pengendali',pawang:'Pemanggil Badai',silat:'Petarung',api:'Penyihir Api',jaring:'Penjaring',
+ raider:'Bajak Laut',gunner:'Bajak Laut',brute:'Bajak Laut',rider:'Bajak Laut',shaman:'Dukun Laut',crossbow:'Bajak Laut',
+ shield:'Bajak Laut',bomber:'Bajak Laut',witch:'Penyihir Karang',lancer:'Bajak Laut',boss:'☠ BOSS',admiral:'☠ BOSS',leviathan:'☠ BOSS'};
+const SHOP_PRICES={potion:30,tonic:40,ward:40,heal:60,training:90,recruit:80};
+let shopOpen=false, helpOpen=false;
+// SYNERGY: computed from the real squad of 6; active synergies really add ATK
+function synergyList(){
+ const sq=validSquad();
+ const melee=sq.filter(c=>CLASSES[c].rng[1]===1), ranged=sq.filter(c=>CLASSES[c].rng[0]>=2);
+ const support=sq.filter(c=>['healer','dalang','pawang','jaring'].includes(c));
+ return[
+  {id:'melee',icon:'⚔',label:'Barisan Tombak',count:melee.length,need:3,active:melee.length>=3,desc:'+1 ATK melee',classes:melee},
+  {id:'ranged',icon:'🏹',label:'Hujan Panah',count:ranged.length,need:2,active:ranged.length>=2,desc:'+1 ATK penembak',classes:ranged},
+  {id:'support',icon:'🌺',label:'Lingkaran Tabib',count:support.length,need:2,active:support.length>=2,desc:'+1 ATK support',classes:support},
+  {id:'storm',icon:'🔥',label:'Api & Petir',count:(sq.includes('api')?1:0)+(sq.includes('pawang')?1:0),need:2,
+   active:sq.includes('api')&&sq.includes('pawang'),desc:'+2 ATK Api+Pawang',classes:sq.filter(c=>c==='api'||c==='pawang')}];
+}
+function synergyAtkBonus(u){
+ if(!u||u.side!=='player')return 0;
+ let b=0;
+ for(const syn of synergyList())if(syn.active&&syn.classes.includes(u.cls))b+=syn.id==='storm'?2:1;
+ return b;
+}
+function shopGold(){return state&&state.screen==='battle'?state.gold:campaign.gold;}
+function spendGold(n){
+ if(shopGold()<n)return false;
+ if(state&&state.screen==='battle'){state.gold-=n;campaign.gold=state.gold;}
+ else campaign.gold-=n;
+ return true;
+}
+function buyShop(kind){
+ if(!SHOP_PRICES[kind]||kind==='recruit')return false;
+ if((kind==='heal'||kind==='training')&&!(state&&state.screen==='battle'))return false;
+ if(!spendGold(SHOP_PRICES[kind]))return false;
+ if(ITEMS[kind]){
+  if(state&&state.screen==='battle')state.items[kind]++;else campaign.stash[kind]++;
+  if(state)addLog('🛒 Beli '+kind+' ('+SHOP_PRICES[kind]+' gold) — stok bertambah.');
+ }else if(kind==='heal'){
+  aliveUnits('player').forEach(u=>{u.hp=Math.min(u.maxHp,u.hp+10);spawnFloater(u.x,u.y,'+10 HP','#69f0ae',26);});
+  addLog('🛒 Jamu pasukan: semua hero +10 HP.');
+ }else if(kind==='training'){
+  state.shopAtk=(state.shopAtk||0)+1;
+  aliveUnits('player').forEach(u=>spawnFloater(u.x,u.y,'+1 ATK 🥋','#ffd600',26));
+  addLog('🛒 Latihan silat: tim +1 ATK untuk battle ini (total +'+state.shopAtk+').');
+ }
+ playSound('capture'); return true;
+}
+function recruitHero(cls){
+ if(!HERO_CLASSES.includes(cls)||campaign.squad.includes(cls))return false;
+ if(!spendGold(SHOP_PRICES.recruit))return false;
+ campaign.squad[5]=cls; // recruited hero takes the last squad slot, fields next map
+ if(state)addLog('🛒 Rekrut '+HERO_NAMES[cls]+' ('+CLASSES[cls].short+') — masuk squad map berikutnya!');
+ playSound('capture'); return true;
+}
+function waitUnit(u){
+ if(!state||!u||u.side!=='player'||u.acted||state.phase!=='player'||state.screen!=='battle')return false;
+ captureShrine(u); captureFort(u); finishUnitAction(u);
+ addLog('✔ '+u.name+' menunggu (Wait).'); return true;
+}
 
 /* ---------- campaign maps ---------- */
 // Deterministic terrain generator for maps 5-12: seeded scatter, road spine,
@@ -217,7 +277,7 @@ function objectiveLabel(m){
 /* ---------- game state ---------- */
 let state=null;
 function newCampaignState(){return{screen:'campaign',mapIndex:0,unlocked:0,gold:120,score:0,heroLevels:{},heroXP:{},muted:false,
- mode:'campaign',difficulty:'normal',squad:['garuda','spear','archer','cavalry','cannon','healer']};}
+ mode:'campaign',difficulty:'normal',stash:{potion:0,tonic:0,ward:0},squad:['garuda','spear','archer','cavalry','cannon','healer']};}
 function validSquad(){const s=(campaign.squad||[]).filter(c=>HERO_CLASSES.includes(c));
  return s.length===6&&new Set(s).size===6?s:['garuda','spear','archer','cavalry','cannon','healer'];}
 function toggleSquad(cls){
@@ -266,11 +326,11 @@ function startMap(index,opts){
   shrineCaptured:new Set(),threat:true,fortCaptured:false,lastOpportunity:null,
   gold:campaign.gold,score:campaign.score,kills:0,hover:null,shake:0,time:0,banner:null,
   mode:opts.mode||campaign.mode||'campaign',difficulty:campaign.difficulty,seed,
-  items:{potion:3,tonic:2,ward:2},eventDone:false,eventFired:0,lastEvent:null,inspect:null};
+  items:{potion:3+campaign.stash.potion,tonic:2+campaign.stash.tonic,ward:2+campaign.stash.ward},shopAtk:0,eventDone:false,eventFired:0,lastEvent:null,inspect:null};
  addLog('➤ Panah merah putus-putus = niat bajak laut (target terdekat).');
  addLog('⛩ SHRINE +2 ATK tim · ⚔ FLANK +30% · ★ ELITE = bonus loot!');
  addLog('⚔ '+m.name+' ['+MODES[state.mode]+' · '+DIFFICULTIES[state.difficulty].label+'] — '+m.objective);
- campaign.screen='battle'; campaign.mapIndex=index;
+ campaign.stash={potion:0,tonic:0,ward:0}; campaign.screen='battle'; campaign.mapIndex=index;
  if(m.event==='festival'||m.event==='tide')fireEvent(m.event); // opening events
  selectUnit(units[0]); // open on the giant squad leader, ready to command
  return state;
@@ -294,7 +354,7 @@ function addLog(msg){if(!state)return;state.log.unshift(msg);if(state.log.length
 function unitAt(x,y){return state.units.find(u=>u.alive&&u.x===x&&u.y===y);}
 function terrainAt(x,y){return TERRAIN[state.terrain[y][x]];}
 function aliveUnits(side){return state.units.filter(u=>u.alive&&(!side||u.side===side));}
-function effectiveAtk(u){return u.atk+(u.buffTurns>0?u.buff:0);}
+function effectiveAtk(u){return u.atk+(u.buffTurns>0?u.buff:0)+synergyAtkBonus(u)+((state&&u.side==='player')?(state.shopAtk||0):0);}
 /* ---------- map events (6 kinds) + items (3 kinds) + intent ---------- */
 function eventDamage(u,amt,label){
  if(!u.alive)return;
@@ -831,19 +891,22 @@ canvas.addEventListener('mousemove',e=>{
 document.addEventListener('keydown',e=>{
  audioUnlocked=true;ensureAudio();
  const k=e.key;
+ if(k==='Escape'&&(shopOpen||helpOpen)){shopOpen=false;helpOpen=false;return;}
  if(campaign.screen==='campaign'){const i='1234567890-='.indexOf(k);
   if(i>=0&&i<MAPS.length&&i<=campaign.unlocked){campaign.mode='campaign';startMap(i);}return;}
  if(campaign.screen==='roster'){if(k==='Escape'&&campaign.squad.length===6)campaign.screen='campaign';return;}
  if(!state)return;
  if(state.screen==='victory'||state.screen==='defeat'){if(k==='Enter'||k===' '){nextAfterVictory();}return;}
- if(k==='Escape'){if(state.forecast)state.forecast=null;else if(state.skillMode)state.skillMode=false;else if(state.help)state.help=false;else if(state.paused)state.paused=false;else deselect();}
+ if(k==='Escape'){if(shopOpen)shopOpen=false;else if(helpOpen)helpOpen=false;else if(state.forecast)state.forecast=null;else if(state.skillMode)state.skillMode=false;else if(state.paused)state.paused=false;else deselect();}
  else if(k===' '){e.preventDefault();endTurn();}
  else if(k==='Tab'){e.preventDefault();const heroes=aliveUnits('player').filter(u=>!u.acted);if(heroes.length){const idx=state.selected?heroes.indexOf(state.selected):-1;selectUnit(heroes[(idx+1)%heroes.length]);}}
  else if(k==='Enter'){handleTileClick(state.cursor.x,state.cursor.y);}
  else if(k==='u'||k==='U')undoMove();
  else if(k==='t'||k==='T')toggleThreat();
+ else if(k==='w'||k==='W'){if(state.selected)waitUnit(state.selected);}
+ else if(k==='h'||k==='H')helpOpen=!helpOpen;
  else{
-  const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],a:[-1,0],d:[1,0],w:[0,-1],s:[0,1],A:[-1,0],D:[1,0],W:[0,-1],S:[0,1]};
+  const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
   if(dirs[k]){e.preventDefault();state.cursor.x=clamp(state.cursor.x+dirs[k][0],0,COLS-1);state.cursor.y=clamp(state.cursor.y+dirs[k][1],0,ROWS-1);}
  }
 });
@@ -1391,27 +1454,57 @@ function drawButton(b){
  shadowText(b.label,b.x+b.w/2,b.y+b.h/2+1,o.size||14,o.disabled?'#b0bec5':'#ffffff','center');
 }
 function drawTopBar(){
- ctx.fillStyle='rgba(3,37,54,.96)';ctx.fillRect(0,0,W,52);
+ ctx.fillStyle='rgba(3,37,54,.97)';ctx.fillRect(0,0,W,52);
  drawBatikBand(0,46,W,6);
- shadowText('🦅 GARUDA TACTICS',12,17,20,'#ffd600','left');
- text('★ GIANT HEROES EDITION ★',14,38,11.5,'#ffea00','left',true);
- if(state){
-  text(state.map.name+' — '+state.map.sub,252,16,14.5,'#ffffff','left',true);
-  text('Turn '+state.turn+' · '+(state.phase==='player'?'🦅 Your move':'🏴 Pirate turn'),252,37,12.5,state.phase==='player'?'#69f0ae':'#ff8a80','left',true);
-  const foes=aliveUnits('enemy').length,heroes=aliveUnits('player').length;
-  shadowText('🦅 '+heroes+'  ☠ '+foes+'  🪙 '+state.gold+'  ⭐ '+state.score,600,24,17,'#ffffff','left');
-  if(state.screen==='battle')addButton(922,8,120,34,state.threat?'👁 THREAT ON':'👁 THREAT OFF',toggleThreat,{color:state.threat?'#b71c1c':'#455a64',size:11.5,hot:state.threat});
- }
- addButton(1052,8,64,34,campaign.muted?'🔇 OFF':'🔊 ON',()=>{campaign.muted=!campaign.muted;if(!campaign.muted)ensureAudio();},{color:'#1565c0',size:12.5});
- addButton(1124,8,64,34,'⏸ Pause',()=>{if(state)state.paused=!state.paused;},{color:'#6a1b9a',size:12.5});
- addButton(1196,8,72,34,'❓ Help',()=>{if(state)state.help=!state.help;},{color:'#ad1457',size:12.5});
+ shadowText('🦅 GARUDA TACTICS',10,16,19,'#ffd600','left');
+ text('⚔ FLANK +30% · ⛩ SHRINE +2 ATK · ➤ NIAT MUSUH · ⚠ ZoC',11,38,10.5,'#ffea00','left',true);
+ const inBattle=state&&state.screen==='battle';
+ const teamHp=inBattle?aliveUnits('player').reduce((a,u)=>a+u.hp,0):0;
+ const teamMax=inBattle?aliveUnits('player').reduce((a,u)=>a+u.maxHp,0):0;
+ const chips=[
+  ['🔄 ROUND',inBattle?String(state.turn):'—','#1565c0'],
+  ['❤ HP TIM',inBattle?(teamHp+'/'+teamMax):'—','#c62828'],
+  ['🪙 KOIN',String(shopGold()),'#e65100']];
+ chips.forEach((c,i)=>{
+  const x=322+i*124;
+  ctx.fillStyle=c[2];roundRect(x,8,116,36,9);ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=1.6;roundRect(x,8,116,36,9);ctx.stroke();
+  text(c[0],x+58,17,9.5,'#ffe082','center',true);
+  shadowText(c[1],x+58,34,16,'#ffffff','center');
+ });
+ addButton(700,8,100,36,'🗺 Campaign',()=>{campaign.screen='campaign';shopOpen=false;helpOpen=false;},
+  {color:campaign.screen==='campaign'?'#d7263d':'#1565c0',size:12.5,hot:campaign.screen==='campaign'});
+ addButton(806,8,100,36,'🦅 Roster',()=>{campaign.screen='roster';shopOpen=false;helpOpen=false;},
+  {color:campaign.screen==='roster'?'#d7263d':'#0e7c5b',size:13,hot:campaign.screen==='roster'});
+ addButton(912,8,100,36,'🛒 Shop',()=>{shopOpen=!shopOpen;helpOpen=false;},
+  {color:'#e65100',size:13.5,hot:shopOpen});
+ addButton(1018,8,100,36,'❓ Help',()=>{helpOpen=!helpOpen;shopOpen=false;},
+  {color:'#ad1457',size:13.5,hot:helpOpen});
+ addButton(1124,8,66,36,campaign.muted?'🔇 OFF':'🔊 ON',()=>{campaign.muted=!campaign.muted;if(!campaign.muted)ensureAudio();},{color:'#37474f',size:11.5});
+ addButton(1196,8,76,36,'⏸ Pause',()=>{if(state&&state.screen==='battle')state.paused=!state.paused;},
+  {color:'#6a1b9a',size:12,disabled:!(state&&state.screen==='battle')});
 }
 function drawRuleBanner(){
  const g=ctx.createLinearGradient(0,52,0,78);
- g.addColorStop(0,'#d7263d');g.addColorStop(1,'#7f0000');
+ g.addColorStop(0,'#4a148c');g.addColorStop(1,'#311b92');
  ctx.fillStyle=g;ctx.fillRect(0,52,W,26);
  ctx.fillStyle='#ffd600';ctx.fillRect(0,76,W,2);
- shadowText('⚔ FLANK +30% DMG   ·   ⛩ SHRINE +2 ATK TIM   ·   ➤ PANAH MERAH = NIAT BAJAK LAUT   ·   ⚠ ZoC = SERANGAN BEBAS',640,65,14.5,'#ffea00','center');
+ shadowText('✨ SINERGI',10,65,12,'#ffea00','left');
+ synergyList().forEach((syn,i)=>{
+  const x=92+i*232;
+  ctx.fillStyle=syn.active?'#00c853':'rgba(255,255,255,.16)';
+  roundRect(x,55,224,20,10);ctx.fill();
+  if(syn.active){ctx.strokeStyle='#ffea00';ctx.lineWidth=1.8;roundRect(x,55,224,20,10);ctx.stroke();}
+  shadowText(syn.icon+' '+syn.label+' '+syn.count+'/'+syn.need+(syn.active?' ✔ '+syn.desc:' — '+syn.desc),
+   x+112,66,11,syn.active?'#ffffff':'#b0bec5','center');
+ });
+ if(state&&state.screen==='battle'&&campaign.screen==='battle')
+  addButton(1028,54,244,22,state.threat?'👁 THREAT ON (T) — jangkauan musuh':'👁 THREAT OFF (T)',
+   toggleThreat,{color:state.threat?'#b71c1c':'#455a64',size:11,hot:state.threat});
+ else if(state&&state.screen==='battle')
+  addButton(1028,54,244,22,'▶ LANJUT BATTLE — Round '+state.turn,()=>{campaign.screen='battle';},
+   {color:'#e65100',size:11.5,hot:true});
+ else text('✨ sinergi aktif = ATK naik',1146,65,11.5,'#d1c4e9','center',true);
 }
 function drawFooter(){
  ctx.fillStyle='rgba(3,37,54,.97)';ctx.fillRect(0,688,W,32);
@@ -1419,36 +1512,36 @@ function drawFooter(){
  const s=HERO_CLASSES.length+' CLASSES · '+SKILL_COUNT+' SKILLS · '+MAPS.length+' MAPS · '+ENEMY_CLASSES.length+
   ' ENEMY KINDS · '+BOSS_CLASSES.length+' BOSSES · '+Object.keys(ITEMS).length+' ITEMS · '+Object.keys(EVENTS).length+
   ' EVENTS · '+Object.keys(MODES).length+' MODES · '+Object.keys(DIFFICULTIES).length+
-  ' DIFFICULTIES · FLANK +30% · INTENT ARROWS';
- shadowText(s,640,706,13.5,'#ffd600','center');
+  ' DIFFICULTIES · '+synergyList().length+' SYNERGIES · SKILL CARDS · SHOP+RECRUIT · FLANK +30% · INTENT ARROWS';
+ shadowText(s,640,706,12.5,'#ffd600','center');
 }
 function drawTurnOrderPanel(){
- panel(8,82,150,600);
- shadowText('🦅 SQUAD 6',83,98,14,'#ffd600','center');
- aliveUnits('player').forEach((u,i)=>{
-  const y=112+i*47, active=state.selected===u;
-  ctx.fillStyle=active?'rgba(255,214,0,.42)':(u.acted?'rgba(69,90,100,.55)':'rgba(0,140,80,.55)');
-  roundRect(13,y,140,43,7);ctx.fill();
-  if(active){ctx.strokeStyle='#ffd600';ctx.lineWidth=2.4;roundRect(13,y,140,43,7);ctx.stroke();}
-  drawWarrior(u,32,y+24,0.62);
-  text(CLASSES[u.cls].short+' Lv'+u.level,52,y+12,11.5,'#ffffff','left',true);
-  text(u.acted?'✔ acted':'● ready',52,y+27,10.5,u.acted?'#b0bec5':'#69f0ae','left',true);
-  drawHpBar(52,y+33,94,7,u);
-  addButton(13,y,140,43,'',()=>{if(state.phase==='player'){selectUnit(u);playSound('select');}},{ghost:true});
+ panel(8,82,150,538);
+ const heroes=aliveUnits('player'), ready=heroes.filter(u=>!u.acted).length;
+ shadowText('🦅 SQUAD 6 · ✔'+ready+' siap',83,95,12.5,'#ffd600','center');
+ heroes.forEach((u,i)=>{
+  const y=104+i*62, active=state.selected===u;
+  ctx.fillStyle=active?'rgba(255,214,0,.45)':(u.acted?'rgba(69,90,100,.6)':'rgba(0,140,80,.6)');
+  roundRect(13,y,140,56,8);ctx.fill();
+  ctx.strokeStyle=active?'#ffd600':CLASSES[u.cls].accent;ctx.lineWidth=active?3:1.6;
+  roundRect(13,y,140,56,8);ctx.stroke();
+  drawWarrior(u,35,y+33,0.92);
+  text(CLASSES[u.cls].icon+' '+CLASSES[u.cls].short,56,y+12,11.5,'#ffffff','left',true);
+  text('Lv'+u.level+' '+(u.acted?'✔ acted':'● ready'),56,y+26,10,u.acted?'#b0bec5':'#69f0ae','left',true);
+  shadowText('❤ '+u.hp+'/'+u.maxHp,56,y+40,11,u.hp/u.maxHp>0.3?'#ffffff':'#ff8a80','left');
+  drawHpBar(13,y+48,140,6,u);
+  if(u.gauge>0){ctx.fillStyle='#e040fb';roundRect(13,y+48,140*clamp(u.gauge/100,0,1),2.4,1);ctx.fill();}
+  addButton(13,y,140,56,'',()=>{if(state.phase==='player'&&state.screen==='battle'){selectUnit(u);playSound('select');}},{ghost:true});
  });
- const oy=400;
- ctx.fillStyle='rgba(120,20,20,.92)';roundRect(13,oy,140,104,8);ctx.fill();
- ctx.strokeStyle='#ff8a80';ctx.lineWidth=1.6;roundRect(13,oy,140,104,8);ctx.stroke();
- shadowText('🎯 OBJECTIVE',83,oy+15,13.5,'#ffcc80','center');
- wrapText(objectiveLabel(state.map),20,oy+34,128,12,'#ffffff',15,2);
- shadowText('☠ '+aliveUnits('enemy').length+' · ★'+aliveUnits('enemy').filter(u=>u.elite).length+' ELITE',83,oy+64,12.5,'#ffffff','center');
+ const oy=482;
+ ctx.fillStyle='rgba(120,20,20,.94)';roundRect(13,oy,140,66,8);ctx.fill();
+ ctx.strokeStyle='#ff8a80';ctx.lineWidth=1.6;roundRect(13,oy,140,66,8);ctx.stroke();
+ shadowText('🎯 '+objectiveLabel(state.map),83,oy+14,12,'#ffcc80','center');
  const ev=EVENTS[state.map.event];
- shadowText(ev?ev.icon+' '+ev.label:'',83,oy+84,11,'#ffe082','center');
- shadowText('📜 LOG',83,522,12.5,'#80d8ff','center');
- state.log.slice(0,3).forEach((line,i)=>wrapText(line,15,538+i*34,138,10.5,'#e1f5fe',13,2));
- ctx.fillStyle='rgba(255,255,255,.14)';roundRect(13,640,140,36,7);ctx.fill();
- text('🔵 move 🔴 attack',83,652,11,'#ffffff','center',true);
- text('⌨ Tab·Space·U·T',83,667,10.5,'#b3e5fc','center',true);
+ text(ev?ev.icon+' '+ev.label:'',83,oy+32,10.5,'#ffe082','center',true);
+ shadowText('🦅 '+heroes.length+' vs ☠ '+aliveUnits('enemy').length+' · ★'+aliveUnits('enemy').filter(u=>u.elite).length,83,oy+50,11.5,'#ffffff','center');
+ shadowText('📜 LOG',83,560,11.5,'#80d8ff','center');
+ state.log.slice(0,2).forEach((line,i)=>wrapText(line,15,574+i*24,136,9.5,'#e1f5fe',11.5,2));
 }
 function wrapText(str,x,y,maxW,size,color,lineH,maxLines){
  ctx.font=size+'px Verdana';ctx.fillStyle=color;ctx.textAlign='left';ctx.textBaseline='middle';
@@ -1467,61 +1560,67 @@ function drawGaugeBar(x,y,w,h,u){
  shadowText(u.gauge>=100?'⚡ COMBO READY — skill EMPOWERED!':'⚡ Combo '+Math.floor(u.gauge)+'%',x+w/2,y+h/2+0.5,10,'#ffffff','center');
 }
 function drawUnitCard(){
- panel(RX,82,RW,332);
+ panel(RX,82,RW,318);
  const u=state.selected||state.inspect;
  if(!u){
   shadowText('🦅 GARUDA WARBAND',RCX,102,15,'#ffd600','center');
   aliveUnits('player').forEach((h,i)=>{
-   const y=126+i*44;
-   ctx.fillStyle=h.acted?'rgba(69,90,100,.55)':'rgba(0,140,80,.5)';roundRect(RX+8,y-20,RW-16,40,8);ctx.fill();
-   drawWarrior(h,RX+32,y+2,0.85);
-   text(h.name,RX+60,y-9,13.5,'#fff','left',true);
-   text('Lv'+h.level+' HP '+h.hp+'/'+h.maxHp+' '+(h.acted?'✔ acted':'● ready'),RX+60,y+8,12,h.acted?'#b0bec5':'#69f0ae','left',true);
-   drawHpBar(RX+170,y+2,150,8,h);
+   const y=130+i*42;
+   ctx.fillStyle=h.acted?'rgba(69,90,100,.55)':'rgba(0,140,80,.5)';roundRect(RX+8,y-19,RW-16,38,8);ctx.fill();
+   drawWarrior(h,RX+32,y+2,0.8);
+   text(h.name,RX+60,y-8,13,'#fff','left',true);
+   text('Lv'+h.level+' HP '+h.hp+'/'+h.maxHp+' '+(h.acted?'✔ acted':'● ready'),RX+60,y+9,11.5,h.acted?'#b0bec5':'#69f0ae','left',true);
+   drawHpBar(RX+190,y-2,130,8,h);
+   addButton(RX+8,y-19,RW-16,38,'',()=>{if(state.phase==='player')selectUnit(h);},{ghost:true});
   });
-  text('Click a hero (or squad card) to command them.',RCX,398,11.5,'#b3e5fc','center',true);
+  text('Klik hero (grid / sidebar / daftar ini) untuk memerintah.',RCX,388,11,'#b3e5fc','center',true);
   return;
  }
  const c=CLASSES[u.cls];
- const g=ctx.createLinearGradient(0,88,0,176);g.addColorStop(0,state.map.sky);g.addColorStop(0.55,'#29b6f6');g.addColorStop(1,'#2e9e44');
- ctx.fillStyle=g;roundRect(RX+8,88,RW-16,88,8);ctx.fill();
+ const g=ctx.createLinearGradient(0,88,0,178);g.addColorStop(0,state.map.sky);g.addColorStop(0.55,'#29b6f6');g.addColorStop(1,'#2e9e44');
+ ctx.fillStyle=g;roundRect(RX+8,88,RW-16,90,8);ctx.fill();
  ctx.fillStyle='rgba(255,255,255,.92)';drawCloud(RX+52,106,0.45);drawCloud(RX+272,100,0.38);
- drawVolcano(RX+292,150,24);drawPalm(RX+26,174,0.75);drawPalm(RX+308,176,0.62);
- ctx.fillStyle='#37b24d';ctx.beginPath();ctx.ellipse(RCX,178,158,15,0,Math.PI,0);ctx.fill();
- drawWarrior(u,RCX-((u.cls==='cavalry'||u.cls==='rider')?10:0),144,u.boss?1.5:1.32);
- shadowText(c.icon+' '+(u.elite?'★ ELITE ':'')+u.name,RCX,192,u.elite?15:17,u.elite?'#ffd600':(u.side==='player'?'#69f0ae':'#ff8a80'),'center');
- const status=(isFlanking(u)?' · ⚔ Flanking':'')+(inZoC(u)?' · ⚠ In ZoC':'')+(u.shield>0?' · 🛡 Shield '+u.shield:'');
- text((status?'Lv'+u.level:c.short+' · Lv'+u.level)+(u.buffTurns>0?' · +'+u.buff+' ATK':'')+(u.stun?' · 💫 STUNNED':'')+status,RCX,209,10.5,status?'#ffcc80':'#ffe082','center',true);
- drawHpBar(RX+10,216,RW-20,15,u);
- shadowText('HP '+u.hp+' / '+u.maxHp,RCX,224,11.5,'#ffffff','center');
- if(u.side==='player')drawGaugeBar(RX+10,234,RW-20,14,u);
- const stats=[['⚔ ATK',effectiveAtk(u)],['🛡 DEF',u.def],['👢 MOV',u.mov]];
- const sy=u.side==='player'?252:238;
+ drawVolcano(RX+292,152,24);drawPalm(RX+26,176,0.75);drawPalm(RX+308,178,0.62);
+ ctx.fillStyle='#37b24d';ctx.beginPath();ctx.ellipse(RCX,180,158,15,0,Math.PI,0);ctx.fill();
+ drawWarrior(u,RCX-((u.cls==='cavalry'||u.cls==='rider')?10:0),148,u.boss?1.7:1.52);
+ // class chip + role + level stars
+ ctx.fillStyle=c.color;roundRect(RX+10,184,150,24,12);ctx.fill();
+ ctx.strokeStyle=c.accent;ctx.lineWidth=2;roundRect(RX+10,184,150,24,12);ctx.stroke();
+ shadowText(c.icon+' '+c.short,RX+85,197,12.5,'#ffffff','center');
+ text(ROLES[u.cls]||'',RX+168,197,12,'#ffe082','left',true);
+ shadowText('★'.repeat(clamp(u.level,1,5))+'☆'.repeat(5-clamp(u.level,1,5))+' Lv'+u.level,RX+RW-10,197,13,'#ffd600','right');
+ shadowText((u.elite?'★ ELITE ':'')+u.name,RCX,222,u.elite?15:17,u.elite?'#ffd600':(u.side==='player'?'#69f0ae':'#ff8a80'),'center');
+ drawHpBar(RX+10,232,RW-20,17,u);
+ shadowText('❤ HP '+u.hp+' / '+u.maxHp,RCX,241,12,'#ffffff','center');
+ if(u.side==='player')drawGaugeBar(RX+10,252,RW-20,14,u);
+ const synB=synergyAtkBonus(u);
+ const stats=[['⚔ ATK',effectiveAtk(u)+(synB?' (+'+synB+'✨)':'')],['🛡 DEF',u.def],['👢 MOVE',u.mov],
+  ['🎯 HIT','92%'],['🏹 RNG',u.rng[0]+'-'+u.rng[1]]];
+ const sy=u.side==='player'?270:256;
  stats.forEach((st,i)=>{
-  const x=RX+10+i*106;
-  ctx.fillStyle='rgba(255,255,255,.14)';roundRect(x,sy,100,44,8);ctx.fill();
-  text(st[0],x+50,sy+12,11.5,'#b3e5fc','center',true);
-  shadowText(String(st[1]),x+50,sy+31,22,'#ffffff','center');
+  const x=RX+8+i*65;
+  ctx.fillStyle='rgba(255,255,255,.15)';roundRect(x,sy,60,46,8);ctx.fill();
+  text(st[0],x+30,sy+12,10,'#b3e5fc','center',true);
+  shadowText(String(st[1]),x+30,sy+32,String(st[1]).length>4?14:20,'#ffffff','center');
  });
- shadowText('🎯 RNG '+u.rng[0]+'-'+u.rng[1]+'   ⚡ INIT '+u.init+(u.side==='player'?'   ⭐ XP '+u.xp+'/100':''),RCX,sy+58,13.5,'#ffe082','center');
  const t=terrainAt(u.x,u.y);
- const coverTxt=(t.def>0||t.evade>0)?('🛡 COVER '+t.icon+(t.def>0?' +'+t.def+' DEF':'')+(t.evade>0?' · '+t.evade+'% evade':'')):('Terrain '+t.icon+' '+t.name+' — no cover');
- text(coverTxt,RCX,sy+78,12.5,'#a5ffbe','center',true);
+ const buffs=[];
+ if(u.buffTurns>0)buffs.push('+'+u.buff+' ATK ('+u.buffTurns+' giliran)');
+ if(synB)buffs.push('✨ sinergi +'+synB+' ATK');
+ if(state.shopAtk&&u.side==='player')buffs.push('🥋 latihan +'+state.shopAtk+' ATK');
+ if(u.stun)buffs.push('💫 STUNNED');
+ if(isFlanking(u))buffs.push('⚔ Flanking');
+ if(inZoC(u))buffs.push('⚠ Di ZoC');
+ text(t.icon+' '+t.name+(t.def>0?' · cover +'+t.def+' DEF':'')+(t.evade>0?' · '+t.evade+'% evade':' · tanpa cover'),
+  RCX,sy+60,12,'#a5ffbe','center',true);
+ text((u.shield>0?'🛡 Shield '+u.shield+'   ':'')+(buffs.length?buffs.join(' · '):'Tidak ada buff aktif'),
+  RCX,sy+78,11.5,buffs.length?'#ffcc80':'#90a4ae','center',true);
  if(u.side==='player'){
-  SKILLS[u.cls].forEach((sk,i)=>{
-   const cd=u.cooldowns[i]||0, ready=skillReady(u,i)&&state.phase==='player';
-   const aiming=state.skillMode&&state.skillIndex===i;
-   addButton(RX+10+i*106,344,100,40,aiming?'🎯 Target…':sk.short+(cd>0&&u.gauge<100?' cd'+cd:''),
-    ()=>{state.forecast=null;state.skillIndex=i;
-     if(skillNeedsTarget(u.cls,i)){state.skillMode=true;addLog('🎯 Choose a target for '+sk.name+' — '+sk.desc);}
-     else castSkillIdx(u,i,null);},
-    {color:u.gauge>=100?'#8e24aa':'#7b1fa2',size:11.5,disabled:!ready,hot:ready});
-  });
   const shown=SKILLS[u.cls][state.skillMode?state.skillIndex:0];
-  text('✨ '+shown.name+': '+shown.desc,RCX,398,11,'#e1bee7','center',true);
+  text('✨ '+shown.name+': '+shown.desc+'  ·  ⭐ XP '+u.xp+'/100',RCX,390,10.5,'#e1bee7','center',true);
  }else{
-  shadowText(u.boss?'☠ BOSS ☠':(u.elite?'★ ELITE PIRATE ★':'☠ PIRATE'),RCX,362,19,u.elite||u.boss?'#ffd600':'#ff8a80','center');
-  text(u.elite?'Bonus loot: +100 gold':'Flank it with 2 heroes! Crit 12% x1.5',RCX,388,12.5,'#ffe082','center',true);
+  shadowText(u.boss?'☠ BOSS ☠':(u.elite?'★ ELITE PIRATE ★':'☠ PIRATE'),RCX,368,18,u.elite||u.boss?'#ffd600':'#ff8a80','center');
+  text(u.elite?'Loot bonus +100 gold · apit 2 hero = flank +30%':'Apit dengan 2 hero! Crit 12% x1.5',RCX,390,11.5,'#ffe082','center',true);
  }
 }
 function drawHpBar(x,y,w,h,u){
@@ -1532,62 +1631,160 @@ function drawHpBar(x,y,w,h,u){
  if(u.elite){ctx.strokeStyle='#ffea00';ctx.lineWidth=1.8;roundRect(x,y,w,h,h/2);ctx.stroke();}
 }
 function drawActionPanel(){
- panel(RX,420,RW,262);
+ panel(RX,406,RW,214);
  if(state.forecast){drawForecastPanel();return;}
- shadowText(state.phase==='player'?'⚔ COMMANDS':'🏴 PIRATES MOVING…',RCX,438,15,state.phase==='player'?'#ffd600':'#ff8a80','center');
  const sel=state.selected;
- addButton(RX+10,450,152,40,'↩ Undo',undoMove,{color:'#1565c0',size:14,disabled:!(state.undo&&sel===state.undo.unit&&!sel.acted)});
- addButton(RX+172,450,152,40,'✔ Wait',()=>{if(sel&&!sel.acted){captureShrine(sel);captureFort(sel);finishUnitAction(sel);}},{color:'#546e7a',size:14.5,disabled:!(sel&&!sel.acted&&state.phase==='player')});
+ const heroes=aliveUnits('player'), foes=aliveUnits('enemy');
+ shadowText('🦅 HEROES '+heroes.length+'  vs  ☠ FOES '+foes.length,RCX,424,16,'#ffd600','center');
+ text(state.phase==='player'?('✔ siap: '+heroes.filter(u=>!u.acted).length+'/'+heroes.length+' · klik musuh merah = forecast'):'🏴 Bajak laut bergerak…',
+  RCX,443,11,'#b3e5fc','center',true);
  Object.keys(ITEMS).forEach((kind,i)=>{
   const it=ITEMS[kind], stock=state.items[kind];
-  addButton(RX+10+i*106,498,100,42,it.icon+' '+kind+' x'+stock,
+  addButton(RX+10+i*106,452,100,44,it.icon+' '+kind+' x'+stock,
    ()=>useItem(kind,sel),
-   {color:'#0e7c5b',size:12,disabled:!(sel&&sel.side==='player'&&stock>0&&state.phase==='player')});
+   {color:'#0e7c5b',size:12,disabled:!(sel&&sel.side==='player'&&stock>0&&state.phase==='player'&&state.screen==='battle')});
  });
- text('🧪 heal · ⚡ gauge · 🛡 shield — item tidak menghabiskan aksi',RCX,552,10.5,'#b3e5fc','center',true);
- addButton(RX+10,562,RW-20,64,'⏭ END TURN (Space)',endTurn,{color:'#d7263d',size:20,disabled:state.phase!=='player'||state.busy,hot:state.phase==='player'});
- const ready=aliveUnits('player').filter(u=>!u.acted).length;
- text(state.phase==='player'?('🦅 Heroes ready: '+ready+'/'+aliveUnits('player').length+' · ➤ panah merah = niat musuh'):'Hold the line, Garuda!',RCX,642,12.5,'#b3e5fc','center',true);
- [['⚔ FLANK +30%','#d7263d',RX+10],['💥 CRIT 12% x1.5','#e65100',RX+172]].forEach(b=>{
-  ctx.fillStyle=b[1];roundRect(b[2],652,152,24,12);ctx.fill();
-  shadowText(b[0],b[2]+76,665,12.5,'#ffffff','center');
- });
+ text('🧪 +14HP · ⚡ +50 gauge · 🛡 +10 shield — item tak menghabiskan aksi',RCX,506,10,'#b3e5fc','center',true);
+ addButton(RX+10,514,152,42,'✔ Wait (W)',()=>{if(sel)waitUnit(sel);},
+  {color:'#546e7a',size:15,disabled:!(sel&&!sel.acted&&state.phase==='player')});
+ addButton(RX+172,514,152,42,'↩ Undo move',undoMove,
+  {color:'#1565c0',size:14,disabled:!(state.undo&&sel===state.undo.unit&&!sel.acted)});
+ if(sel&&sel.side==='player')drawGaugeBar(RX+10,564,RW-20,16,sel);
+ else text('Pilih hero untuk melihat combo gauge-nya.',RCX,572,11,'#90a4ae','center',true);
+ text('⚔ FLANK +30% · 💥 CRIT 12% x1.5 · ➤ panah merah = niat musuh',RCX,598,11,'#ffe082','center',true);
 }
 function drawForecastPanel(){
  const f=state.forecast;
- ctx.fillStyle='rgba(183,28,28,.38)';roundRect(RX+6,426,RW-12,250,9);ctx.fill();
- shadowText('⚔ ATTACK FORECAST!',RCX,442,19,'#ffd600','center');
- drawWarrior(f.attacker,RX+64,482,1.05);drawWarrior(f.defender,RX+RW-64,482,1.05);
- shadowText('VS',RCX,474,26,'#ff1744','center');
- text(CLASSES[f.attacker.cls].short+' HP'+f.attacker.hp,RX+64,512,12,'#69f0ae','center',true);
- text((f.defender.elite?'★ELITE ':'')+CLASSES[f.defender.cls].short+' HP'+f.defender.hp,RX+RW-64,512,12,f.defender.elite?'#ffd600':'#ff8a80','center',true);
- // GIANT damage + hit + crit, readable across the room
- ctx.fillStyle='rgba(0,0,0,.55)';roundRect(RX+10,520,RW-20,58,9);ctx.fill();
- shadowText('💥',RX+36,550,26,'#ffffff','center');
- shadowText(String(f.dmg),RCX-58,550,52,f.kill?'#ff1744':'#ffea00','center');
- shadowText(f.kill?'☠ KILL!':'DMG',RCX-2,536,15,f.kill?'#ff5252':'#ffffff','center');
- shadowText('🎯 HIT '+f.hit+'%',RCX+72,536,16,'#80d8ff','center');
- shadowText('💥 CRIT '+f.crit+'% → '+f.critDmg,RCX+58,562,15,'#ff8a80','center');
- const coverBadge=(f.terrain.def>0||f.terrain.evade>0)?('🛡 '+(f.terrain.def>0?'+'+f.terrain.def+'DEF':'')+(f.terrain.evade>0?'·'+f.terrain.evade+'%ev':'')):'🛡 OPEN';
- [[f.flank?'⚔ FLANK +30%':'⚔ NO FLANK',f.flank?'#d7263d':'#455a64',RX+10],
+ ctx.fillStyle='rgba(183,28,28,.4)';roundRect(RX+6,412,RW-12,202,9);ctx.fill();
+ shadowText('⚔ FORECAST!',RX+16,428,18,'#ffd600','left');
+ if(f.kill){
+  ctx.fillStyle='#ff1744';roundRect(RX+RW-104,414,96,28,8);ctx.fill();
+  ctx.strokeStyle='#ffea00';ctx.lineWidth=2.4;roundRect(RX+RW-104,414,96,28,8);ctx.stroke();
+  shadowText('☠ LETHAL!',RX+RW-56,429,15,'#ffffff','center');
+ }
+ drawWarrior(f.attacker,RX+58,468,0.95);drawWarrior(f.defender,RX+RW-58,468,0.95);
+ shadowText('VS',RCX,460,24,'#ff1744','center');
+ text(CLASSES[f.attacker.cls].short+' ❤'+f.attacker.hp,RX+58,498,11.5,'#69f0ae','center',true);
+ text((f.defender.elite?'★ELITE ':'')+CLASSES[f.defender.cls].short+' ❤'+f.defender.hp,RX+RW-58,498,11.5,f.defender.elite?'#ffd600':'#ff8a80','center',true);
+ ctx.fillStyle='rgba(0,0,0,.6)';roundRect(RX+10,506,RW-20,52,9);ctx.fill();
+ shadowText('💥',RX+34,533,24,'#ffffff','center');
+ shadowText(String(f.dmg),RX+92,533,50,f.kill?'#ff1744':'#ffea00','center');
+ shadowText(f.kill?'☠ KILL!':'DMG',RX+140,520,14,f.kill?'#ff5252':'#ffffff','center');
+ shadowText('🎯 '+f.hit+'%',RX+208,520,20,'#80d8ff','center');
+ shadowText('HIT',RX+208,542,10,'#b3e5fc','center');
+ shadowText('💥 CRIT '+f.crit+'%',RX+286,520,15,'#ff8a80','center');
+ shadowText('→ '+f.critDmg+' dmg',RX+286,542,11.5,'#ffcc80','center');
+ const coverBadge=(f.terrain.def>0||f.terrain.evade>0)?('🛡 COVER '+(f.terrain.def>0?'+'+f.terrain.def+'DEF':'')+(f.terrain.evade>0?' '+f.terrain.evade+'%ev':'')):'🛡 TANPA COVER';
+ [[f.flank?'⚔ FLANK +30% ✔':'⚔ TANPA FLANK',f.flank?'#d7263d':'#455a64',RX+10],
   [coverBadge,(f.terrain.def>0||f.terrain.evade>0)?'#0e7c5b':'#455a64',RX+172]].forEach(b=>{
-  ctx.fillStyle=b[1];roundRect(b[2],584,152,27,13);ctx.fill();
-  if(f.flank&&b[2]===RX+10){ctx.strokeStyle='#ffd600';ctx.lineWidth=2.6;roundRect(b[2],584,152,27,13);ctx.stroke();}
-  shadowText(b[0],b[2]+76,598,13,'#ffffff','center');
+  ctx.fillStyle=b[1];roundRect(b[2],562,152,24,12);ctx.fill();
+  if(f.flank&&b[2]===RX+10){ctx.strokeStyle='#ffd600';ctx.lineWidth=2.4;roundRect(b[2],562,152,24,12);ctx.stroke();}
+  shadowText(b[0],b[2]+76,575,12,'#ffffff','center');
  });
- shadowText(f.counter?('↩ COUNTER: '+f.counter.dmg+' dmg · '+f.counter.hit+'%'+(f.counter.flank?' ⚔FLANK':'')):'↩ NO COUNTER ✔',RCX,624,15,f.counter?'#ffb74d':'#69f0ae','center');
- addButton(RX+10,636,152,42,'⚔ ATTACK!',()=>{const a=f.attacker,d=f.defender;state.forecast=null;performAttack(a,d);finishUnitAction(a);},{color:'#d7263d',size:17,hot:true});
- addButton(RX+172,636,152,42,'✖ Cancel',()=>{state.forecast=null;},{color:'#546e7a',size:15});
+ const comboHint=f.attacker.gauge>=100?'⚡ COMBO PENUH=EMPOWERED!':
+  '⚡ Combo '+Math.floor(f.attacker.gauge)+'%'+(f.flank?' · link flank aktif!':' · apit 2 hero=+30%');
+ shadowText((f.counter?('↩ COUNTER '+f.counter.dmg+' dmg · '+f.counter.hit+'%'+(f.counter.flank?' ⚔FLANK':'')):'↩ TANPA COUNTER ✔')+'   '+comboHint,
+  RCX,596,10,f.counter?'#ffb74d':'#69f0ae','center');
 }
-function drawBottomStrip(){
- // 12-map campaign progress dots + mode/difficulty, between grid and footer
- MAPS.forEach((m,i)=>{
-  const x=GX+32+i*64;
-  ctx.fillStyle=i<state.mapIndex?'#00c853':(i===state.mapIndex?'#ffb703':(i<=campaign.unlocked?'#26a69a':'rgba(255,255,255,.25)'));
-  roundRect(x-28,662,56,20,6);ctx.fill();
-  text((i===state.mapIndex?'⚔ ':'')+(i+1),x,673,11.5,i<=campaign.unlocked?'#102027':'#eceff1','center',true);
+function drawForecastButtons(){
+ const f=state.forecast; if(!f)return;
+ // ATTACK / Cancel sit in the END TURN slot while forecasting (biggest buttons)
+ addButton(RX,626,196,58,'⚔ ATTACK!',()=>{const a=f.attacker,d=f.defender;state.forecast=null;performAttack(a,d);finishUnitAction(a);},
+  {color:'#d7263d',size:21,hot:true});
+ addButton(RX+204,626,130,58,'✖ Cancel',()=>{state.forecast=null;},{color:'#546e7a',size:15});
+}
+function drawEndTurn(){
+ if(state.forecast){drawForecastButtons();return;}
+ const ready=aliveUnits('player').filter(u=>!u.acted).length;
+ const g=ctx.createLinearGradient(0,626,0,684);
+ g.addColorStop(0,'#fb8c00');g.addColorStop(1,'#e65100');
+ ctx.fillStyle=g;roundRect(RX,626,RW,58,12);ctx.fill();
+ ctx.strokeStyle='#ffea00';ctx.lineWidth=3;roundRect(RX,626,RW,58,12);ctx.stroke();
+ addButton(RX,626,RW,58,'',endTurn,{ghost:true,disabled:state.phase!=='player'||state.busy||state.screen!=='battle'});
+ shadowText(state.phase==='player'?('⏭ END TURN  ('+ready+' hero siap)'):'🏴 PIRATE TURN…',RCX,648,21,'#ffffff','center');
+ text('Space · musuh bergerak & menyerang',RCX,670,11,'#ffe0b2','center',true);
+}
+function drawSkillCards(){
+ // left box: level / round / coins
+ panel(8,626,150,58);
+ const heroes=aliveUnits('player');
+ const avgLv=heroes.length?(heroes.reduce((a,u)=>a+u.level,0)/heroes.length).toFixed(1):'—';
+ shadowText('⭐ Lv '+avgLv+'  🔄 R'+state.turn,83,644,13,'#ffd600','center');
+ shadowText('🪙 '+state.gold+' koin · ⭐ '+state.score,83,666,12,'#ffffff','center');
+ const sel=(state.selected&&state.selected.side==='player')?state.selected:
+  (heroes.find(u=>!u.acted)||heroes[0]);
+ SKILLS[sel?sel.cls:'garuda'].forEach((sk,i)=>{
+  const x=168+i*190, cd=sel?(sel.cooldowns[i]||0):0;
+  const ready=sel&&skillReady(sel,i)&&state.phase==='player'&&state.screen==='battle';
+  const aiming=state.skillMode&&state.skillIndex===i&&state.selected===sel;
+  ctx.fillStyle=aiming?'#8e24aa':(ready?(sel.gauge>=100?'#6a1b9a':'#283593'):'rgba(55,71,79,.92)');
+  roundRect(x,626,182,58,10);ctx.fill();
+  ctx.strokeStyle=ready?'#e040fb':'rgba(255,255,255,.4)';ctx.lineWidth=ready?2.6:1.4;
+  roundRect(x,626,182,58,10);ctx.stroke();
+  shadowText(sk.short,x+91,640,14,ready?'#ffffff':'#b0bec5','center');
+  text(sk.type+' · RNG '+sk.range+' · '+(cd>0&&sel.gauge<100?('⏳ cooldown '+cd):(sel&&sel.gauge>=100?'⚡ EMPOWERED':'✔ siap')),
+   x+91,656,10.5,ready?'#ffcc80':'#90a4ae','center',true);
+  text(sk.desc.length>34?sk.desc.slice(0,34)+'…':sk.desc,x+91,672,9.5,'#d1c4e9','center',true);
+  addButton(x,626,182,58,'',()=>{
+   if(state.selected!==sel)selectUnit(sel);
+   state.forecast=null;state.skillIndex=i;
+   if(skillNeedsTarget(sel.cls,i)){state.skillMode=true;addLog('🎯 Pilih target untuk '+sk.name+' — '+sk.desc);}
+   else castSkillIdx(sel,i,null);
+  },{ghost:true,disabled:!ready});
  });
- text(MODES[state.mode]+' · '+DIFFICULTIES[state.difficulty].label,83,673,11,'#ffe082','center',true);
+ // recruit / shop card
+ const x=168+3*190;
+ const g=ctx.createLinearGradient(0,626,0,684);
+ g.addColorStop(0,'#fb8c00');g.addColorStop(1,'#bf360c');
+ ctx.fillStyle=g;roundRect(x,626,182,58,10);ctx.fill();
+ ctx.strokeStyle='#ffea00';ctx.lineWidth=2.6;roundRect(x,626,182,58,10);ctx.stroke();
+ shadowText('🛒 REKRUT & TOKO',x+91,642,15,'#ffffff','center');
+ text('item · heal tim · latihan · rekrut',x+91,660,10.5,'#ffe0b2','center',true);
+ text('🪙 '+shopGold()+' koin — klik buka shop',x+91,675,10,'#ffffff','center',true);
+ addButton(x,626,182,58,'',()=>{shopOpen=true;helpOpen=false;},{ghost:true});
+}
+function drawShopOverlay(){
+ if(!shopOpen)return;
+ addButton(0,0,W,H,'',()=>{},{ghost:true}); // blocker
+ ctx.fillStyle='rgba(2,20,30,.72)';ctx.fillRect(0,52,W,H-52);
+ panel(220,92,840,572,'rgba(38,20,4,.97)');
+ shadowText('🛒 TOKO & REKRUT — PASAR NUSANTARA',640,120,26,'#ffd600','center');
+ shadowText('🪙 '+shopGold()+' koin',640,146,16,'#ffffff','center');
+ const inBattle=state&&state.screen==='battle';
+ const offers=[
+  ['potion','🧪 Potion','+1 stok · heal 14 HP',SHOP_PRICES.potion],
+  ['tonic','⚡ Tonic','+1 stok · +50 gauge',SHOP_PRICES.tonic],
+  ['ward','🛡 Ward','+1 stok · +10 shield',SHOP_PRICES.ward],
+  ['heal','🍵 Jamu Pasukan','semua hero +10 HP',SHOP_PRICES.heal],
+  ['training','🥋 Latihan Silat','tim +1 ATK battle ini',SHOP_PRICES.training]];
+ offers.forEach((o,i)=>{
+  const x=248+(i%3)*272, y=162+Math.floor(i/3)*104;
+  ctx.fillStyle='rgba(255,255,255,.1)';roundRect(x,y,256,92,10);ctx.fill();
+  ctx.strokeStyle='#ffb703';ctx.lineWidth=1.8;roundRect(x,y,256,92,10);ctx.stroke();
+  shadowText(o[1],x+128,y+20,16,'#ffffff','center');
+  text(o[2]+(ITEMS[o[0]]&&inBattle?(' · stok '+state.items[o[0]]):(ITEMS[o[0]]?(' · simpanan '+campaign.stash[o[0]]):'')),
+   x+128,y+40,11.5,'#ffe082','center',true);
+  const battleOnly=(o[0]==='heal'||o[0]==='training')&&!inBattle;
+  addButton(x+48,y+52,160,32,battleOnly?'⚔ hanya di battle':('BELI 🪙 '+o[3]),
+   ()=>buyShop(o[0]),{color:'#e65100',size:14,disabled:battleOnly||shopGold()<o[3],hot:shopGold()>=o[3]&&!battleOnly});
+ });
+ // recruit bench heroes into the last squad slot (fields next map)
+ shadowText('🦅 REKRUT HERO — 🪙 '+SHOP_PRICES.recruit+' · mengganti slot terakhir squad, tampil map berikutnya',640,392,14,'#ffd600','center');
+ const bench=HERO_CLASSES.filter(c=>!campaign.squad.includes(c));
+ bench.forEach((cls,i)=>{
+  const x=248+(i%3)*272, y=406+Math.floor(i/3)*104;
+  ctx.fillStyle='rgba(0,140,80,.35)';roundRect(x,y,256,92,10);ctx.fill();
+  ctx.strokeStyle=CLASSES[cls].accent;ctx.lineWidth=1.8;roundRect(x,y,256,92,10);ctx.stroke();
+  const fake=makeUnit(cls,'player',0,0,300+i);fake.acted=false;
+  drawWarrior(fake,x+40,y+48,0.95);
+  text(CLASSES[cls].icon+' '+CLASSES[cls].short,x+76,y+20,14,'#ffffff','left',true);
+  text(ROLES[cls]+' · HP'+CLASSES[cls].hp+' ATK'+CLASSES[cls].atk,x+76,y+38,11,'#ffe082','left',true);
+  addButton(x+76,y+50,164,32,'REKRUT 🪙 '+SHOP_PRICES.recruit,()=>recruitHero(cls),
+   {color:'#0e7c5b',size:13,disabled:shopGold()<SHOP_PRICES.recruit});
+ });
+ text('Squad sekarang: '+campaign.squad.map(c=>CLASSES[c].icon+CLASSES[c].short).join(' · '),640,626,12,'#a5ffbe','center',true);
+ // close button top-right of panel (drawn last = clickable first)
+ addButton(990,104,56,36,'✖',()=>{shopOpen=false;},{color:'#b71c1c',size:16,hot:true});
 }
 function drawBattlefield(){
  // island the battle sits on
@@ -1724,12 +1921,12 @@ function drawBattlefield(){
   ctx.beginPath();ctx.moveTo(cxp+c[0]+c[2]*13,cyp+c[1]);ctx.lineTo(cxp+c[0],cyp+c[1]);ctx.lineTo(cxp+c[0],cyp+c[1]+c[3]*13);ctx.stroke();});
  // GIANT units (~1.8x tile, overflowing) sorted by row; clipped so they
  // never cover the side panels or top bar
- ctx.save();ctx.beginPath();ctx.rect(154,78,784,590);ctx.clip();
+ ctx.save();ctx.beginPath();ctx.rect(160,78,776,548);ctx.clip();
  const units=aliveUnits().slice().sort((a,b)=>a.py-b.py);
  for(const u of units){
   const px=GX+u.px*TILE+TILE/2, py=GY+u.py*TILE+TILE/2+2;
   const bob=Math.sin(state.time*0.004+u.id*1.7)*2.2;
-  const scale=u.boss?2.05:(u.elite?1.9:1.75);
+  const scale=u.boss?1.95:(u.elite?1.8:1.62);
   // side ring at the feet
   ctx.strokeStyle=u.elite?'#ffd600':(u.side==='player'?'#00e5ff':'#ff1744');ctx.lineWidth=state.selected===u||u.elite?5.5:3.6;
   ctx.beginPath();ctx.ellipse(px,py+40,36,11.5,0,0,7);ctx.stroke();
@@ -1739,7 +1936,7 @@ function drawBattlefield(){
   // name plate high above the giant head + chunky HP bar at the feet
   const label=(u.elite?'★ ELITE ':'')+CLASSES[u.cls].short+' Lv'+u.level;
   ctx.font='bold 12.5px Verdana';const tw=ctx.measureText(label).width+14;
-  const ly=py-(u.elite?84:76);
+  const ly=py-(u.elite?78:70);
   ctx.fillStyle=u.elite?'rgba(120,72,0,.96)':(u.side==='player'?'rgba(0,77,64,.92)':'rgba(96,10,10,.92)');
   roundRect(px-tw/2,ly,tw,19,5);ctx.fill();
   if(u.elite){ctx.strokeStyle='#ffd600';ctx.lineWidth=2.2;roundRect(px-tw/2,ly,tw,19,5);ctx.stroke();}
@@ -1776,13 +1973,19 @@ function drawBattlefield(){
   ctx.restore();
  }
  ctx.restore(); // unclip
+ // event + objective banner pill above the grid
+ const evP=EVENTS[state.map.event];
+ ctx.fillStyle='rgba(74,20,140,.92)';roundRect(GX+120,GY+4,480,26,13);ctx.fill();
+ ctx.strokeStyle='#ffea00';ctx.lineWidth=1.8;roundRect(GX+120,GY+4,480,26,13);ctx.stroke();
+ shadowText((evP?evP.icon+' '+evP.label+'  ·  ':'')+'🎯 '+objectiveLabel(state.map)+'  ·  '+state.map.name,
+  GX+360,GY+18,12,'#ffffff','center');
  drawBanner();
  ctx.restore(); // unshake
 }
 function drawBanner(){
  const b=state&&state.banner; if(!b)return;
  if(b.life<5){b.life-=0.007;if(b.life<=0){state.banner=null;return;}}
- ctx.save();ctx.translate(546,120);ctx.rotate(-0.028);
+ ctx.save();ctx.translate(546,150);ctx.rotate(-0.028);
  ctx.globalAlpha=b.life<1?clamp(b.life,0,1):1;
  ctx.font='bold 46px Verdana';const tw=ctx.measureText(b.text).width+64;
  const g=ctx.createLinearGradient(0,-34,0,34);
@@ -1796,8 +1999,8 @@ function drawBanner(){
  ctx.restore();
 }
 function drawCampaignScreen(){
- shadowText('🦅 GARUDA TACTICS v5',640,108,42,'#ffd600','center');
- text('12 classes · 36 skills · 12 maps · flank +30% · shrine +2 ATK · intent arrows',640,134,13.5,'#b3e5fc','center',true);
+ shadowText('🦅 GARUDA TACTICS v6',640,108,42,'#ffd600','center');
+ text('12 classes · 36 skills · 12 maps · 4 sinergi squad · skill cards · shop & rekrut · flank +30% · intent arrows',640,134,13,'#b3e5fc','center',true);
  const fakeG=makeUnit('garuda','player',0,0,97);fakeG.acted=false;
  const fakeB=makeUnit('admiral','enemy',0,0,98);fakeB.elite=true;
  drawWarrior(fakeG,72,112,1.55);drawWarrior(fakeB,1208,112,1.55);
@@ -1841,11 +2044,12 @@ function drawCampaignScreen(){
  shadowText('🦅 SQUAD TERPILIH',44,586,13,'#ffd600','left');
  text('klik ROSTER untuk ganti',44,606,10.5,'#b3e5fc','left',true);
  validSquad().forEach((cls,i)=>{
-  const x=300+i*150, fake=makeUnit(cls,'player',0,0,80+i); fake.acted=false;
+  const x=258+i*132, fake=makeUnit(cls,'player',0,0,80+i); fake.acted=false;
   drawWarrior(fake,x,612,1.0);
   text(CLASSES[cls].short+' Lv'+fake.level,x,646,11,'#ffffff','center',true);
  });
  text('🪙 Gold '+campaign.gold+'   ⭐ Score '+campaign.score+'   ·   Menang membuka map berikutnya · tombol 1-9,0,-,=',640,674,12.5,'#ffe082','center',true);
+ addButton(1016,562,240,40,'🛒 SHOP & REKRUT',()=>{shopOpen=true;},{color:'#e65100',size:15,hot:true});
 }
 function drawRosterScreen(){
  shadowText('🦅 ROSTER — 12 HERO CLASSES',640,106,34,'#ffd600','center');
@@ -1862,7 +2066,7 @@ function drawRosterScreen(){
   shadowText(c.icon+' '+c.short,x+w/2,y+92,14.5,picked?'#a5ffbe':'#ffffff','center');
   text('HP'+c.hp+' ATK'+c.atk+' DEF'+c.def+' MOV'+c.mov+' RNG'+c.rng[0]+'-'+c.rng[1],x+w/2,y+110,11,'#ffe082','center',true);
   SKILLS[cls].forEach((sk,j)=>text(sk.short+' — '+sk.type,x+12,y+130+j*17,10.5,'#e1bee7','left',true));
-  text(HERO_NAMES[cls],x+w/2,y+184,10,'#80d8ff','center',true);
+  text(HERO_NAMES[cls]+' · '+ROLES[cls],x+w/2,y+184,10,'#80d8ff','center',true);
   addButton(x,y,w,h,'',()=>toggleSquad(cls),{ghost:true});
  });
  const ready=campaign.squad.length===6;
@@ -1894,25 +2098,28 @@ function drawEndOverlay(){
  }
 }
 function drawHelpOverlay(){
- ctx.fillStyle='rgba(2,20,30,.78)';ctx.fillRect(0,78,W,H-110);
- panel(230,86,820,592);
- shadowText('❓ HOW TO PLAY — v5',640,114,28,'#ffd600','center');
+ if(!helpOpen)return;
+ addButton(0,0,W,H,'',()=>{},{ghost:true}); // blocker
+ ctx.fillStyle='rgba(2,20,30,.8)';ctx.fillRect(0,52,W,H-52);
+ panel(210,86,860,592);
+ shadowText('❓ HOW TO PLAY — Garuda Tactics v6',640,114,27,'#ffd600','center');
  const lines=[
   '🎯 12 MAPS, objektif beda-beda: ☠ ROUT · 🏰 SEIZE FORT · ⛩ SEIZE SHRINE · ☠ DEFEAT BOSS · ⏳ SURVIVE N turn.',
   '🗺 MODE: Campaign 12 map · 🎲 Skirmish acak · 📅 Daily Seed tanggal · ☠ Boss Rush (3 boss sekaligus).',
   '👑 LEVEL Story/Normal/Legend mengubah HP/ATK musuh sungguhan. ROSTER: pilih squad 6 dari 12 class.',
-  '⚔ FLANKING: apit musuh dengan 2 hero bersebelahan = +30% damage. 💥 CRIT 12% x1.5 di forecast.',
-  '➤ PANAH MERAH putus-putus = niat bajak laut: target hero terdekat yang akan mereka kejar.',
-  '⚠ ZONE OF CONTROL: tile ⚠ di samping musuh — bergerak KELUAR memicu OPPORTUNITY ATTACK (½ ATK, 75%).',
+  '✨ SINERGI SQUAD (chip ungu di atas): Barisan Tombak · Hujan Panah · Lingkaran Tabib · Api & Petir — aktif = ATK naik.',
+  '🃏 SKILL CARDS di bawah grid: klik kartu skill hero aktif (tipe/range/cooldown tertera) · kartu oranye = REKRUT & TOKO.',
+  '🛒 SHOP: beli potion/tonic/ward, jamu heal tim, latihan +1 ATK, rekrut hero ke slot terakhir squad (map berikutnya).',
+  '⚔ FLANKING: apit musuh dengan 2 hero bersebelahan = +30% damage. 💥 CRIT 12% x1.5 · ☠ LETHAL = serangan mematikan.',
+  '➤ PANAH MERAH putus-putus = niat bajak laut. ⚠ ZONE OF CONTROL: bergerak KELUAR memicu OPPORTUNITY ATTACK.',
   '⛩ SHRINE: akhiri gerak di candi emas = SEIZE, tim +2 ATK 3 giliran. 👁 THREAT (T) = jangkauan musuh.',
   '✨ 36 SKILLS (3/class, cooldown sendiri-sendiri) + ⚡ COMBO gauge = cast EMPOWERED tanpa cooldown.',
-  '🧪 ITEM: Potion heal · Tonic gauge · Ward shield — stok terbatas, tidak menghabiskan aksi.',
-  '🎉 EVENT tiap map: ambush, hujan panah, badai, festival, erupsi, pasang — kebanyakan meletus giliran 2.',
-  '★ ELITE bermahkota emas: HP +50%, ATK +2, loot bonus. 🛡 COVER 🌴🛕⛩ +2 DEF · 🏰 +3.',
-  '⌨ Arrows/WASD · Enter · Tab hero berikutnya · Space END TURN · U undo · T threat · Esc batal.'
+  '🧪 ITEM di panel kanan: Potion heal · Tonic gauge · Ward shield — stok terbatas, tidak menghabiskan aksi.',
+  '🎉 EVENT tiap map: ambush, hujan panah, badai, festival, erupsi, pasang. ★ ELITE bermahkota = loot bonus.',
+  '⌨ Panah gerak kursor · Enter klik · Tab hero berikutnya · W Wait · Space END TURN · U undo · T threat · H help · Esc batal.'
  ];
- lines.forEach((l,i)=>wrapText(l,268,148+i*40,744,13.5,'#ffffff',17));
- addButton(540,618,200,44,'✔ CLOSE',()=>{state.help=false;},{color:'#0e7c5b',size:16,hot:true});
+ lines.forEach((l,i)=>wrapText(l,248,146+i*38,784,13,'#ffffff',16));
+ addButton(540,618,200,44,'✔ CLOSE',()=>{helpOpen=false;},{color:'#0e7c5b',size:16,hot:true});
 }
 function drawPauseOverlay(){
  ctx.fillStyle='rgba(2,20,30,.7)';ctx.fillRect(0,52,W,H-52);
@@ -1935,13 +2142,17 @@ function render(now){
   drawTurnOrderPanel();
   drawUnitCard();
   drawActionPanel();
-  drawBottomStrip();
+  drawSkillCards();
+  drawEndTurn();
   if(state.screen==='victory'||state.screen==='defeat')drawEndOverlay();
-  else if(state.help)drawHelpOverlay();
   else if(state.paused)drawPauseOverlay();
  }
  drawFooter();
  buttons.forEach(drawButton);
+ const baseBtns=buttons.length;
+ drawShopOverlay();
+ drawHelpOverlay();
+ buttons.slice(baseBtns).forEach(drawButton);
 }
 function gameLoop(now){render(now);requestAnimationFrame(gameLoop);}
 
@@ -1954,7 +2165,7 @@ function setupShot(n){
   startMap(2); state.turn=4; state.gold=400; state.score=1400; state.kills=3; state.threat=true;
   const h=aliveUnits('player'),e=aliveUnits('enemy');
   place(h[0],9,4,29);place(h[1],5,5,24);place(h[2],4,3,20);place(h[3],8,3,27);place(h[4],3,5,26);place(h[5],4,6,22);
-  place(e[0],9,3,48);place(e[1],10,2,18);place(e[2],9,5,23);place(e[3],10,4,26);place(e[4],10,5,19);place(e[5],6,5,19);place(e[6],9,7,52);place(e[7],8,1,24);
+  place(e[0],9,3,8);place(e[1],10,2,18);place(e[2],9,5,23);place(e[3],10,4,26);place(e[4],10,5,19);place(e[5],6,5,19);place(e[6],9,7,52);place(e[7],8,1,24);
   h[1].acted=true;h[4].cooldowns=[2,0,3];h[3].gauge=100;h[0].gauge=65;h[2].gauge=80;h[3].moved=true;h[0].shield=10;
   state.shrineCaptured.add(key(8,3)); // cavalry stands on the golden seized shrine
   h.forEach(u=>{u.buff=2;u.buffTurns=3;});
@@ -2117,7 +2328,27 @@ else if(params.has('test')){
   results.push('objective-shrine:'+(captureShrine(seizer2)&&state.screen==='victory'));
   startMap(4); state.turn=state.map.surviveTurns; startPlayerTurn();
   results.push('objective-survive:'+(state.screen==='victory'));
-  startMap(0); results.push('v5-restart:'+(state.screen==='battle'&&aliveUnits('player').length===6));
+  // ---- v6: synergy chips, shop, recruit, wait, lethal forecast ----
+  campaign.squad=['garuda','spear','archer','cavalry','cannon','healer']; startMap(0);
+  const syns=synergyList();
+  results.push('synergy-chips:'+(syns.length===4&&syns[0].active&&syns[1].active&&!syns[3].active));
+  const cavU=aliveUnits('player')[3];
+  results.push('synergy-atk:'+(synergyAtkBonus(cavU)>=1&&effectiveAtk(cavU)>cavU.atk));
+  state.gold=500; const potBefore=state.items.potion;
+  results.push('shop-buy-item:'+(buyShop('potion')&&state.items.potion===potBefore+1&&state.gold===470));
+  const hurtU=aliveUnits('player')[0]; hurtU.hp=5;
+  results.push('shop-heal:'+(buyShop('heal')&&hurtU.hp===15));
+  results.push('shop-training:'+(buyShop('training')&&state.shopAtk===1));
+  results.push('shop-recruit:'+(recruitHero('keris')&&campaign.squad[5]==='keris'&&campaign.squad.length===6));
+  campaign.squad=['garuda','spear','archer','cavalry','cannon','healer'];
+  results.push('shop-no-gold:'+(state.gold=10,buyShop('training')===false));
+  startMap(0); const waiter=aliveUnits('player')[1];
+  results.push('wait-action:'+(waitUnit(waiter)&&waiter.acted));
+  const atkU=aliveUnits('player')[0], weakFoe=aliveUnits('enemy')[0];
+  place(atkU,5,4); place(weakFoe,6,4,3);
+  const fLethal=forecastAttack(atkU,weakFoe);
+  results.push('lethal-forecast:'+(fLethal.kill&&fLethal.dmg>=weakFoe.hp));
+  startMap(0); results.push('v6-restart:'+(state.screen==='battle'&&aliveUnits('player').length===6));
  }catch(err){results.push('ERROR:'+err.message);}
  document.title='GARUDA-TEST '+results.join(' ');
  const div=document.createElement('div');div.id='test-results';div.textContent=results.join(' ');
@@ -2130,5 +2361,5 @@ window.__garuda={get state(){return state;},get campaign(){return campaign;},
  startMap,startSkirmish,startDaily,startBossRush,selectUnit,endTurn,castSkill,castSkillIdx,captureFort,captureShrine,
  checkVictory,forecastAttack,aliveUnits,setupShot,handleTileClick,performAttack,terrainAt,
  flankCount,inZoC,threatTiles,zocTiles,toggleThreat,opportunityAttack,
- fireEvent,useItem,intentTargets,toggleSquad,dailySeed,MAPS,HERO_CLASSES,ENEMY_CLASSES,BOSS_CLASSES,SKILLS,EVENTS,ITEMS};
+ fireEvent,useItem,intentTargets,toggleSquad,dailySeed,synergyList,synergyAtkBonus,buyShop,recruitHero,waitUnit,MAPS,HERO_CLASSES,ENEMY_CLASSES,BOSS_CLASSES,SKILLS,EVENTS,ITEMS};
 </script></body></html>

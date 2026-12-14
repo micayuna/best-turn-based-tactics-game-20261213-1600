@@ -1,10 +1,10 @@
-# Garuda Tactics v5 — 12 Classes, 36 Skills, 12 Maps, Flank +30%, Intent Arrows, Boss Rush
+# Garuda Tactics v6 — 12 Classes, 36 Skills, 12 Maps, 4 Squad Synergies, Skill Cards, Shop & Recruit, LETHAL Forecast, Boss Rush
 
 [![make.fun](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
 [![make.fun rank](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/micayuna/best-turn-based-tactics-game-20261213-1600/rank.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600/leaderboard)
 [![make.fun reward](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/micayuna/best-turn-based-tactics-game-20261213-1600/reward.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
 
-**THE RULE: FLANK +30% DMG · SHRINE +2 ATK TEAM · RED ARROWS = PIRATE INTENT · ZoC = FREE HIT**
+**THE RULE: FLANK +30% DMG · SHRINE +2 ATK TEAM · RED ARROWS = PIRATE INTENT · ZoC = FREE HIT · SYNERGY CHIPS = REAL ATK**
 
 Turn-based grid tactics across the Nusantara seas. Pick a squad of 6 from
 **12 hero classes** (Garuda Panglima, Tombak, Pemanah, Kavaleri, Meriam,
@@ -40,10 +40,22 @@ objectives (rout, seize fort, seize shrine, defeat boss, survive) and
   and taking damage fills the combo gauge — at 100% the next skill is
   EMPOWERED and ignores cooldown.
 - **Items:** Potion (+14 HP x3), Tonic (+50 gauge x2), Ward (+10 shield x2).
+- **v6 battle HUD:** top bar (Round / team HP / coins + Campaign/Roster/Shop/
+  Help), 4 squad **synergy chips** computed from your real squad (Barisan
+  Tombak, Hujan Panah, Lingkaran Tabib, Api & Petir — active ones really add
+  ATK), clickable squad sidebar, giant unit panel (portrait, level stars,
+  role, class chip, HP, ATK/DEF/MOVE/HIT/RNG, terrain + buffs + shield),
+  giant forecast (damage, hit %, crit, counter, combo/link hint, red
+  **LETHAL** badge), bottom **skill cards** (type/range/cooldown, click to
+  cast) + orange **REKRUT & TOKO** card, jumbo orange END TURN.
+- **Shop & recruit:** spend gold on potions/tonics/wards, team jamu heal,
+  silat training (+1 team ATK this battle), or recruit a bench hero into the
+  last squad slot for the next map. Every button works — 31 click tests and
+  50 unit tests pass (`?test=1`).
 - **Elites:** crowned pirates (+50% HP, +2 ATK) drop bonus gold/score.
 - **Controls:** mouse click hero → blue move tiles / red attack tiles;
-  keyboard arrows/WASD, Enter, Tab next hero, Space end turn, U undo,
-  T threat, Esc cancel. Pause, help, mute, battle log, objective tracker.
+  arrow keys, Enter, Tab next hero, W wait, Space end turn, U undo,
+  T threat, H help, Esc cancel. Pause, help, mute, battle log, objective tracker.
 - Procedural WebAudio effects + gamelan-flavoured loop; all art drawn from
   code, no external assets. Deterministic scenes via `?shot=1..4`, tests via
   `?test=1`.
