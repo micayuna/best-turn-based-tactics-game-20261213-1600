@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Garuda Tactics — Cover, Counterattacks &amp; Fortress Seize</title>
+<title>Garuda Tactics — Flanking, Zone of Control &amp; Shrine Seize: Threat Overlay, Elites, 4 Island Maps, Boss Finale</title>
 <style>
 html,body{margin:0;padding:0;background:#062a3a;height:100%;overflow:hidden;font-family:Verdana,Geneva,sans-serif}
 #wrap{display:flex;align-items:center;justify-content:center;height:100vh;background:radial-gradient(circle at 50% 30%,#0d5a74,#04202e 75%)}
@@ -37,6 +37,7 @@ const TERRAIN={
  '~':{name:'River / Sea',cost:99,def:0,evade:0,icon:'🌊'},
  'M':{name:'Volcano Rock',cost:99,def:0,evade:0,icon:'🌋'},
  'V':{name:'Village',cost:1,def:1,evade:5,icon:'🏠'},
+ 'Q':{name:'Shrine Candi',cost:1,def:2,evade:10,icon:'⛩'},
  'C':{name:'Fortress',cost:1,def:3,evade:10,icon:'🏰'}
 };
 
@@ -58,20 +59,20 @@ const HERO_NAMES={garuda:'Panglima Arya',spear:'Bima Tombak',archer:'Sari Pemana
 
 /* ---------- campaign maps ---------- */
 const MAPS=[
- {name:'1 · Pulau Rempah',sub:'Spice Island landing',sky:'#ffe082',objective:'Defeat all pirates OR SEIZE the fortress 🏰',
+ {name:'1 · Pulau Rempah',sub:'Spice Island landing',sky:'#ffe082',objective:'Defeat pirates OR seize 🏰 fort / ⛩ shrine (+2 ATK team)',
   terrain:[
    'SW.WFF.TT.FC',
    '.WF.WW.HH.WF',
    '.V.W~~.T.H.S',
    'WW..~~WFF.W.',
    '.RRRRRRRR.W.',
-   '.W..~~..V.WS',
+   '.W..~~.QV.WS',
    '.F.W~~.T.FF.',
    'S.H.WW.HH.W.',
    '.W..FF.W..V.'],
   heroes:[[0,3],[0,4],[0,5],[1,2],[1,6],[0,7]],
   foes:[['raider',9,2],['gunner',10,4],['raider',9,6],['brute',10,7],['rider',8,4],['gunner',11,2]]},
- {name:'2 · Selat Naga',sub:'Dragon Strait crossing',sky:'#ffab91',objective:'Defeat all pirates OR SEIZE the fortress 🏰',
+ {name:'2 · Selat Naga',sub:'Dragon Strait crossing',sky:'#ffab91',objective:'Defeat pirates OR seize 🏰 fort / ⛩ shrine (+2 ATK team)',
   terrain:[
    'SWFF.W~~.TFC',
    '.V.WW.~~.F.S',
@@ -79,17 +80,17 @@ const MAPS=[
    '.F.WW.~~.WH.',
    'W.RRRRRRRR.W',
    '.WH.W.~~.WF.',
-   '.V.W..~~.W..',
+   '.V.W..~~.Q..',
    'S..WF.~~THH.',
    '.WFF.WW.~~V.'],
   heroes:[[0,2],[0,4],[0,6],[1,3],[1,5],[0,7]],
   foes:[['rider',8,1],['gunner',10,3],['raider',9,4],['brute',10,5],['raider',8,7],['gunner',11,7],['rider',9,2]]},
- {name:'3 · Gunung Api',sub:'Volcano of the Fire Mountain',sky:'#ff8a65',objective:'Defeat all pirates OR SEIZE the fortress 🏰',
+ {name:'3 · Gunung Api',sub:'Volcano of the Fire Mountain',sky:'#ff8a65',objective:'Defeat pirates OR seize 🏰 fort / ⛩ shrine (+2 ATK team)',
   terrain:[
    'SFF.WMM.T.FC',
    '.W.WFMM.F.WS',
    '.V.W.MM.T.H.',
-   'W.H.WW..WFF.',
+   'W.H.WW..QFF.',
    '.RRRRRRRRRR.',
    '.F.WW.HH.W..',
    'W..V.TMM..V.',
@@ -97,14 +98,14 @@ const MAPS=[
    'SFF.WWMM.W..'],
   heroes:[[0,2],[0,4],[0,6],[1,3],[1,5],[0,7]],
   foes:[['brute',8,2],['gunner',10,3],['rider',8,4],['raider',9,5],['gunner',11,6],['raider',8,7],['brute',10,7],['rider',9,1]]},
- {name:'4 · Benteng Terakhir',sub:'The Last Fortress — BOSS',sky:'#ce93d8',objective:'Defeat Kapten Perompak and his crew!',
+ {name:'4 · Benteng Terakhir',sub:'The Last Fortress — BOSS',sky:'#ce93d8',objective:'Defeat Kapten Perompak! ⛩ Shrine = +2 ATK team',
   terrain:[
    'SFF.H.WT.HFC',
    '.WV.W.FF.W.S',
    '.W..~~.T.H..',
    '.H.W~~WFF.W.',
    '.RRRRRRRRRR.',
-   '.W..~~.W.V..',
+   '.W..~~.W.VQ.',
    '.F.W~~.THH.W',
    'S.H.WW.FF.W.',
    '.V.WFF.W..F.'],
@@ -125,7 +126,7 @@ function makeUnit(cls,side,x,y,id){
   name:side==='player'?HERO_NAMES[cls]:(cls==='boss'?'☠ Kapten Perompak':c.name),
   maxHp:c.hp+bonus*4,hp:c.hp+bonus*4,mov:c.mov,rng:c.rng.slice(),atk:c.atk+bonus,def:c.def+Math.floor(bonus/2),
   init:c.init,xp:side==='player'?(campaign.heroXP[cls]||0):0,cooldown:0,buff:0,buffTurns:0,stun:0,gauge:0,
-  moved:false,acted:false,alive:true,captured:false};
+  moved:false,acted:false,alive:true,captured:false,elite:false};
 }
 function startMap(index){
  const m=MAPS[index]; seedRandom(9000+index*777);
@@ -133,12 +134,19 @@ function startMap(index){
  const units=[]; let id=1;
  m.heroes.forEach((p,i)=>units.push(makeUnit(heroCls[i],'player',p[0],p[1],id++)));
  m.foes.forEach(f=>units.push(makeUnit(f[0],'enemy',f[1],f[2],id++)));
+ // ELITE pirates: strongest non-boss foes get +50% HP, +2 ATK, crown + bonus loot
+ const eliteCount=index===3?1:2;
+ units.filter(u=>u.side==='enemy'&&u.cls!=='boss')
+  .sort((a,b)=>(b.maxHp+b.atk)-(a.maxHp+a.atk)).slice(0,eliteCount)
+  .forEach(u=>{u.elite=true;u.maxHp=Math.ceil(u.maxHp*1.5);u.hp=u.maxHp;u.atk+=2;});
  state={screen:'battle',mapIndex:index,map:m,terrain:m.terrain.map(r=>r.split('')),units,
   turn:1,phase:'player',selected:null,moveTiles:new Map(),attackTiles:[],forecast:null,skillMode:false,
   cursor:{x:0,y:4},log:[],floaters:[],particles:[],fx:[],busy:false,undo:null,captured:new Set(),
+  shrineCaptured:new Set(),threat:true,fortCaptured:false,lastOpportunity:null,
   gold:campaign.gold,score:campaign.score,kills:0,hover:null,shake:0,time:0};
+ addLog('⛩ Seize the SHRINE: +2 ATK team 3 turns · ★ ELITE pirates drop bonus loot!');
+ addLog('🦅 Select a hero: blue = move, red = attack, 👁 red wash = enemy threat.');
  addLog('⚔ '+m.name+' — '+m.objective);
- addLog('🦅 Select a hero: blue = move, red = attack range.');
  campaign.screen='battle';
 }
 function addLog(msg){if(!state)return;state.log.unshift(msg);if(state.log.length>9)state.log.pop();}
@@ -193,19 +201,54 @@ function selectUnit(unit){
 function deselect(){selectUnit(null);}
 
 /* ---------- combat ---------- */
+// FLANKING: defender orthogonally adjacent to >=2 units of attacker's side
+function flankCount(attacker,defender){
+ return aliveUnits(attacker.side).filter(u=>Math.abs(u.x-defender.x)+Math.abs(u.y-defender.y)===1).length;
+}
+function adjacentOpponents(unit,x,y){
+ return aliveUnits().filter(u=>u.side!==unit.side&&Math.abs(u.x-x)+Math.abs(u.y-y)===1);
+}
+function inZoC(unit){return adjacentOpponents(unit,unit.x,unit.y).length>0;}
+function isFlanking(unit){return adjacentOpponents(unit,unit.x,unit.y).some(o=>flankCount(unit,o)>=2);}
+// THREAT OVERLAY: tiles enemies could hit next turn (move + max range, simple union)
+function threatTiles(){
+ const out=new Set();
+ for(const e of aliveUnits('enemy')){
+  const reach=e.mov+e.rng[1];
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+   if(Math.abs(x-e.x)+Math.abs(y-e.y)<=reach&&terrainAt(x,y).cost<=50)out.add(key(x,y));
+  }
+ }
+ return out;
+}
+function zocTiles(){
+ const out=new Set();
+ for(const e of aliveUnits('enemy'))for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){
+  const x=e.x+dx,y=e.y+dy;
+  if(x>=0&&y>=0&&x<COLS&&y<ROWS&&terrainAt(x,y).cost<=50)out.add(key(x,y));
+ }
+ return out;
+}
+function toggleThreat(){if(state){state.threat=!state.threat;addLog(state.threat?'👁 Threat overlay ON — red tiles are in pirate reach.':'👁 Threat overlay OFF.');}return state?state.threat:false;}
 function forecastAttack(attacker,defender){
  const tDef=terrainAt(defender.x,defender.y);
- const dmg=Math.max(1,effectiveAtk(attacker)-defender.def-tDef.def);
+ let dmg=Math.max(1,effectiveAtk(attacker)-defender.def-tDef.def);
+ const flank=flankCount(attacker,defender)>=2;
+ if(flank)dmg=Math.max(dmg+1,Math.ceil(dmg*1.3));
  const hit=clamp(92-tDef.evade-(defender.cls==='rider'||defender.cls==='cavalry'?5:0),45,98);
  let counter=null;
  const d=dist(attacker,defender);
  if(defender.cls!=='healer'&&d>=defender.rng[0]&&d<=defender.rng[1]){
   const tAtk=terrainAt(attacker.x,attacker.y);
-  counter={dmg:Math.max(1,Math.round((effectiveAtk(defender)-attacker.def-tAtk.def)*0.7)),hit:clamp(88-tAtk.evade,40,95)};
+  let cdmg=Math.max(1,Math.round((effectiveAtk(defender)-attacker.def-tAtk.def)*0.7));
+  const cFlank=flankCount(defender,attacker)>=2;
+  if(cFlank)cdmg=Math.max(cdmg+1,Math.ceil(cdmg*1.3));
+  counter={dmg:cdmg,hit:clamp(88-tAtk.evade,40,95),flank:cFlank};
  }
  const coverParts=[];if(tDef.def>0)coverParts.push('-'+tDef.def+' dmg taken');if(tDef.evade>0)coverParts.push('-'+tDef.evade+'% hit');
  const cover=coverParts.length?('COVER '+tDef.icon+' '+tDef.name+': '+coverParts.join(', ')):'No cover — open ground';
- return{attacker,defender,dmg,hit,counter,terrain:tDef,cover,kill:dmg>=defender.hp};
+ return{attacker,defender,dmg,hit,counter,terrain:tDef,cover,kill:dmg>=defender.hp,
+  flank,flankText:flank?'⚔ FLANK +30% DMG!':'Flank: apit musuh dgn 2 hero = +30% dmg'};
 }
 function spawnFloater(x,y,text,color){state.floaters.push({x,y,text,color,life:1});}
 function spawnParticles(x,y,color,n){for(let i=0;i<(n||14);i++)state.particles.push({x:GX+x*TILE+TILE/2,y:GY+y*TILE+TILE/2,vx:(rand()-0.5)*4,vy:-rand()*3.4-0.6,life:1,color,r:2+rand()*3});}
@@ -236,17 +279,37 @@ function dealDamage(attacker,defender,baseDmg,hitChance){
  if(defender.hp<=0){defender.hp=0;defender.alive=false;spawnFloater(defender.x,defender.y,'DEFEATED!','#ff1744');
   spawnParticles(defender.x,defender.y,'#ffffff',30);playSound('die');
   addLog('☠ '+defender.name+' defeated!');
-  if(defender.side==='enemy'){state.kills++;state.score+=defender.cls==='boss'?500:100;state.gold+=defender.cls==='boss'?200:25;gainXP(attacker,defender.cls==='boss'?80:45);}
+  if(defender.side==='enemy'){state.kills++;state.score+=(defender.cls==='boss'?500:100)+(defender.elite?150:0);state.gold+=(defender.cls==='boss'?200:25)+(defender.elite?100:0);gainXP(attacker,defender.cls==='boss'?80:45);
+   if(defender.elite){spawnFloater(defender.x,defender.y,'★ ELITE DOWN! +100 GOLD','#ffd600');addLog('★ ELITE '+defender.name+' slain! Bonus +100 gold, +150 score.');}}
  }
  return dmg;
 }
 function performAttack(attacker,defender){
  const f=forecastAttack(attacker,defender);
+ if(f.flank){spawnFloater(defender.x,defender.y,'⚔ FLANK!','#ffd600');addLog('⚔ FLANK! '+defender.name+' is pincered by 2+ foes — +30% damage!');}
  playSound('attack');
  dealDamage(attacker,defender,f.dmg,f.hit);
  if(defender.alive&&f.counter&&attacker.alive){
   setTimeout(()=>{if(state&&defender.alive&&attacker.alive){dealDamage(defender,attacker,f.counter.dmg,f.counter.hit);afterAction();}},380);
  } else afterAction();
+}
+// ZONE OF CONTROL: leaving a tile adjacent to an opponent (ending >1 away
+// from that opponent) provokes one opportunity attack: half ATK - DEF, 75% hit.
+function opportunityAttack(unit,fromX,fromY,toX,toY){
+ if(!unit.alive)return false;
+ const foes=adjacentOpponents(unit,fromX,fromY)
+  .filter(o=>Math.abs(o.x-toX)+Math.abs(o.y-toY)>1)
+  .sort((a,b)=>effectiveAtk(b)-effectiveAtk(a));
+ if(!foes.length)return false;
+ const opp=foes[0];
+ const dmg=Math.max(1,Math.floor(effectiveAtk(opp)/2)-unit.def);
+ state.lastOpportunity={attacker:opp,defender:unit,fromX,fromY,toX,toY,dmg};
+ spawnFloater(unit.x,unit.y,'⚠ OPPORTUNITY!','#ff9100');
+ spawnParticles(unit.x,unit.y,'#ff9100',18);
+ addLog('⚠ OPPORTUNITY ATTACK! '+opp.name+' strikes '+unit.name+' for leaving its Zone of Control!');
+ playSound('attack');
+ dealDamage(opp,unit,dmg,75);
+ return true;
 }
 function afterAction(){checkVictory();if(state&&state.screen==='battle'&&state.phase==='player'){const nxt=aliveUnits('player').find(u=>!u.acted);if(!nxt)addLog('✅ All heroes acted — press END TURN (Space).');}}
 function checkVictory(){
@@ -279,6 +342,21 @@ function captureFort(unit){
  }
  return false;
 }
+function captureShrine(unit){
+ if(unit.side!=='player'||state.terrain[unit.y][unit.x]!=='Q')return false;
+ const k=key(unit.x,unit.y);
+ if(state.shrineCaptured.has(k))return false;
+ state.shrineCaptured.add(k);
+ aliveUnits('player').forEach(u=>{u.buff=Math.max(u.buff,2);u.buffTurns=Math.max(u.buffTurns,3);
+  spawnFloater(u.x,u.y,'+2 ATK ⛩','#ffd600');});
+ unit.hp=Math.min(unit.maxHp,unit.hp+6);
+ state.gold+=60; state.score+=100;
+ spawnFloater(unit.x,unit.y,'⛩ SHRINE SEIZED! +2 ATK team','#ffd600');
+ spawnParticles(unit.x,unit.y,'#ffd600',30);
+ addLog('⛩ SHRINE SEIZED by '+unit.name+'! Whole team +2 ATK for 3 turns, +60 gold, +6 HP.');
+ playSound('capture'); gainXP(unit,25);
+ return true;
+}
 function finishUnitAction(unit){unit.acted=true;unit.moved=true;if(state.selected===unit)deselect();afterAction();}
 
 /* ---------- skills ---------- */
@@ -290,7 +368,7 @@ function castSkill(unit,target){
  else unit.cooldown=3;
  playSound('skill');
  if(cls==='garuda'){
-  aliveUnits('player').filter(u=>dist(u,unit)<=2).forEach(u=>{u.buff=2+(empowered?1:0);u.buffTurns=2;spawnFloater(u.x,u.y,'+'+u.buff+' ATK','#ffb703');});
+  aliveUnits('player').filter(u=>dist(u,unit)<=2).forEach(u=>{u.buff=Math.max(u.buff,2+(empowered?1:0));u.buffTurns=Math.max(u.buffTurns,2);spawnFloater(u.x,u.y,'+'+u.buff+' ATK','#ffb703');});
   addLog('🦅 Garuda Cry! Nearby allies +'+(2+(empowered?1:0))+' ATK for 2 turns.');
  }else if(cls==='healer'){
   const heal=12+(empowered?8:0);
@@ -368,7 +446,9 @@ function enemyTurnAI(){
    const score=canHit+d*10-terrainAt(x,y).def*2;
    if(score<bestScore){bestScore=score;best={x,y};}
   }
-  if(best.x!==e.x||best.y!==e.y){animateMove(e,best.x,best.y,()=>setTimeout(strike,180));}
+  if(best.x!==e.x||best.y!==e.y){const fx=e.x,fy=e.y;
+   animateMove(e,best.x,best.y,()=>{opportunityAttack(e,fx,fy,best.x,best.y);
+    if(!e.alive){checkVictory();setTimeout(nextEnemy,300);}else setTimeout(strike,180);});}
   else strike();
  }
  setTimeout(nextEnemy,520);
@@ -473,8 +553,11 @@ function handleTileClick(tx,ty){
  }
  if(sel&&!sel.moved&&!sel.acted&&state.moveTiles.has(key(tx,ty))&&!(tx===sel.x&&ty===sel.y)){
   state.undo={unit:sel,x:sel.x,y:sel.y};
-  const unit=sel; unit.moved=true; playSound('move');
+  const unit=sel,fromX=sel.x,fromY=sel.y; unit.moved=true; playSound('move');
   animateMove(unit,tx,ty,()=>{
+   if(opportunityAttack(unit,fromX,fromY,tx,ty))state.undo=null; // ZoC strike cannot be undone
+   if(!unit.alive){deselect();checkVictory();return;}
+   captureShrine(unit);
    captureFort(unit);
    if(state.screen==='battle'){selectUnit(unit);state.moveTiles=new Map();showAttackRange(unit);
     addLog('➡ '+unit.name+' moved. Attack a red-ringed foe, use a skill, or Wait.');}
@@ -482,7 +565,7 @@ function handleTileClick(tx,ty){
   return;
  }
  if(clicked&&clicked.side==='player'){selectUnit(clicked);playSound('select');return;}
- if(clicked&&clicked.side==='enemy'){state.inspect=clicked;addLog('👁 '+clicked.name+' HP '+clicked.hp+'/'+clicked.maxHp+' ATK '+clicked.atk+' DEF '+clicked.def+' MOV '+clicked.mov+' RNG '+clicked.rng[0]+'-'+clicked.rng[1]+'.');return;}
+ if(clicked&&clicked.side==='enemy'){state.inspect=clicked;addLog('👁 '+(clicked.elite?'★ ELITE ':'')+clicked.name+' HP '+clicked.hp+'/'+clicked.maxHp+' ATK '+clicked.atk+' DEF '+clicked.def+' MOV '+clicked.mov+' RNG '+clicked.rng[0]+'-'+clicked.rng[1]+'.');return;}
 }
 canvas.addEventListener('click',e=>{
  audioUnlocked=true;ensureAudio();
@@ -508,6 +591,7 @@ document.addEventListener('keydown',e=>{
  else if(k==='Tab'){e.preventDefault();const heroes=aliveUnits('player').filter(u=>!u.acted);if(heroes.length){const idx=state.selected?heroes.indexOf(state.selected):-1;selectUnit(heroes[(idx+1)%heroes.length]);}}
  else if(k==='Enter'){handleTileClick(state.cursor.x,state.cursor.y);}
  else if(k==='u'||k==='U')undoMove();
+ else if(k==='t'||k==='T')toggleThreat();
  else{
   const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],a:[-1,0],d:[1,0],w:[0,-1],s:[0,1],A:[-1,0],D:[1,0],W:[0,-1],S:[0,1]};
   if(dirs[k]){e.preventDefault();state.cursor.x=clamp(state.cursor.x+dirs[k][0],0,COLS-1);state.cursor.y=clamp(state.cursor.y+dirs[k][1],0,ROWS-1);}
@@ -597,7 +681,7 @@ function drawTerrainTile(ch,x,y,px,py){
  const alt=(x+y)%2===0, seed=(x*31+y*17)%7;
  const bases={'.':alt?'#37c94f':'#2db84a','W':alt?'#19b8a6':'#12a894','R':alt?'#e0aa54':'#d69c42','S':alt?'#ffe08a':'#ffd66e',
   'F':alt?'#0e8a3e':'#0b7c36','H':alt?'#b8d93a':'#a8cc2e','T':alt?'#43b04c':'#389e42','~':alt?'#00a9e8':'#0096d6',
-  'M':alt?'#7a5a4a':'#6d4f40','V':alt?'#54c94e':'#47ba42','C':alt?'#c9b896':'#bda982'};
+  'M':alt?'#7a5a4a':'#6d4f40','V':alt?'#54c94e':'#47ba42','Q':alt?'#ffd54f':'#ffca28','C':alt?'#c9b896':'#bda982'};
  ctx.fillStyle=bases[ch];ctx.fillRect(px,py,TILE,TILE);
  ctx.save();ctx.translate(px,py);ctx.scale(TILE/62,TILE/62);
  if(ch==='.'){ // sawah terraces: stepped bands + rice sprouts + water glints
@@ -684,6 +768,7 @@ function drawTerrainTile(ch,x,y,px,py){
   ctx.fillStyle='#ff5722';ctx.beginPath();ctx.arc(14,52,2.6,0,7);ctx.arc(50,56,2.2,0,7);ctx.fill();
  }
  if(ch==='V')drawVillage(0,0);
+ if(ch==='Q')drawShrine(state&&state.shrineCaptured&&state.shrineCaptured.has(key(x,y)));
  if(ch==='C')drawFortress(0,0,state&&state.captured.has(key(x,y)));
  ctx.restore();
  ctx.strokeStyle='rgba(0,0,0,.22)';ctx.lineWidth=1;ctx.strokeRect(px+0.5,py+0.5,TILE-1,TILE-1);
@@ -708,6 +793,37 @@ function drawVillage(px,py){
  });
  ctx.fillStyle='#d7263d';ctx.beginPath();ctx.moveTo(px+31,py+8);ctx.lineTo(px+43,py+12);ctx.lineTo(px+31,py+16);ctx.closePath();ctx.fill();
  ctx.strokeStyle='#5d4037';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(px+31,py+8);ctx.lineTo(px+31,py+24);ctx.stroke();
+}
+function drawShrine(captured){
+ // tiered candi shrine with split gate, banners and glowing finial;
+ // stone/teal while pirate-held, radiant gold once seized by a hero
+ const stone=captured?['#ffb300','#ffca28','#ffd54f']:['#607d8b','#78909c','#90a4ae'];
+ const trim=captured?'#d7263d':'#00695c';
+ ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(31,58,27,6,0,0,7);ctx.fill();
+ // split gate (candi bentar) wings
+ [[2,1],[44,1]].forEach(w=>{
+  ctx.fillStyle=stone[1];ctx.beginPath();
+  ctx.moveTo(w[0],58);ctx.lineTo(w[0]+3,26);ctx.lineTo(w[0]+9,14);ctx.lineTo(w[0]+15,26);ctx.lineTo(w[0]+16,58);ctx.closePath();ctx.fill();
+  ctx.fillStyle=trim;ctx.fillRect(w[0]+2,42,13,4);
+ });
+ // stepped tiers
+ [[12,46,38,12],[17,35,28,12],[22,25,18,11]].forEach((t,i)=>{
+  ctx.fillStyle=stone[i];ctx.fillRect(t[0],t[1],t[2],t[3]);
+  ctx.fillStyle='rgba(0,0,0,.30)';for(let j=0;j<t[2]/7;j++)ctx.fillRect(t[0]+3+j*7,t[1]+3,3.6,t[3]-6);
+  ctx.fillStyle=trim;ctx.fillRect(t[0],t[1],t[2],2.6);
+ });
+ // bell stupa + finial
+ ctx.fillStyle=stone[2];ctx.beginPath();ctx.moveTo(31,3);ctx.quadraticCurveTo(40,12,38,25);ctx.lineTo(24,25);ctx.quadraticCurveTo(22,12,31,3);ctx.fill();
+ const g=ctx.createRadialGradient(31,4,1,31,4,10);g.addColorStop(0,'rgba(255,234,0,1)');g.addColorStop(1,'rgba(255,179,0,0)');
+ ctx.fillStyle=g;ctx.beginPath();ctx.arc(31,4,10,0,7);ctx.fill();
+ ctx.fillStyle='#ffea00';ctx.beginPath();ctx.arc(31,4,3.2,0,7);ctx.fill();
+ // doorway glow + banners + offerings
+ ctx.fillStyle=captured?'#fff59d':'#263238';ctx.beginPath();ctx.arc(31,58,6.4,Math.PI,0);ctx.fillRect(24.6,51,12.8,7);ctx.fill();
+ ctx.fillStyle='#d7263d';ctx.beginPath();ctx.moveTo(14,30);ctx.lineTo(21,33);ctx.lineTo(14,37);ctx.closePath();ctx.fill();
+ ctx.beginPath();ctx.moveTo(48,30);ctx.lineTo(41,33);ctx.lineTo(48,37);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#ff4081';ctx.beginPath();ctx.arc(18,56,2.6,0,7);ctx.arc(44,56,2.6,0,7);ctx.fill();
+ ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(23,58,2,0,7);ctx.arc(39,58,2,0,7);ctx.fill();
+ drawPalm(5,61,0.55);drawPalm(58,61,0.55);
 }
 function drawFortress(px,py,captured){
  ctx.fillStyle='#8d8578';ctx.fillRect(px+5,py+22,52,34);
@@ -773,6 +889,14 @@ function drawWarrior(unit,cx,cy,s){
   ctx.beginPath();ctx.moveTo(-4,headY+3);ctx.quadraticCurveTo(2,headY+15,7,headY+3);ctx.quadraticCurveTo(2,headY+7,-4,headY+3);ctx.fill();
  }
  drawHeadgear(unit,c,headY);
+ if(unit.elite){ // golden ELITE crown above the headgear
+  const cy2=headY-16;
+  ctx.fillStyle='#ffd600';ctx.strokeStyle='#b8860b';ctx.lineWidth=1.2;
+  ctx.beginPath();ctx.moveTo(-9,cy2+6);ctx.lineTo(-9,cy2-4);ctx.lineTo(-4.5,cy2+1);ctx.lineTo(0,cy2-7);
+  ctx.lineTo(4.5,cy2+1);ctx.lineTo(9,cy2-4);ctx.lineTo(9,cy2+6);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle='#d7263d';ctx.beginPath();ctx.arc(0,cy2+2.6,2.2,0,7);ctx.fill();
+  ctx.fillStyle='#06d6a0';ctx.beginPath();ctx.arc(-5.6,cy2+3.4,1.5,0,7);ctx.arc(5.6,cy2+3.4,1.5,0,7);ctx.fill();
+ }
  drawWeapon(unit,c,shoulderY,headY);
  // shield for spearman / raider
  if(unit.cls==='spear'||unit.cls==='raider'){
@@ -922,12 +1046,13 @@ function drawTopBar(){
  ctx.fillStyle='rgba(3,37,54,.96)';ctx.fillRect(0,0,W,52);
  drawBatikBand(0,46,W,6);
  shadowText('🦅 GARUDA TACTICS',12,17,19,'#ffd600','left');
- text('cover · counter · seize',14,37,10.5,'#80d8ff','left',true);
+ text('flank · zone of control · shrine',14,37,10.5,'#80d8ff','left',true);
  if(state){
   text(state.map.name+' — '+state.map.sub,252,16,14.5,'#ffffff','left',true);
   text('Turn '+state.turn+' · '+(state.phase==='player'?'🦅 Your move':'🏴 Pirate turn'),252,37,12.5,state.phase==='player'?'#69f0ae':'#ff8a80','left',true);
   const foes=aliveUnits('enemy').length,heroes=aliveUnits('player').length;
-  shadowText('🦅 '+heroes+' heroes  ☠ '+foes+' pirates  🪙 '+state.gold+'  ⭐ '+state.score,600,24,15,'#ffffff','left');
+  shadowText('🦅 '+heroes+'  ☠ '+foes+'  🪙 '+state.gold+'  ⭐ '+state.score,612,24,15,'#ffffff','left');
+  if(state.screen==='battle')addButton(934,8,110,34,state.threat?'👁 THREAT ON':'👁 THREAT OFF',toggleThreat,{color:state.threat?'#b71c1c':'#455a64',size:11.5,hot:state.threat});
  }
  addButton(1052,8,64,34,campaign.muted?'🔇 OFF':'🔊 ON',()=>{campaign.muted=!campaign.muted;if(!campaign.muted)ensureAudio();},{color:'#1565c0',size:12.5});
  addButton(1124,8,64,34,'⏸ Pause',()=>{if(state)state.paused=!state.paused;},{color:'#6a1b9a',size:12.5});
@@ -945,7 +1070,7 @@ function drawTurnOrderPanel(){
   if(active){ctx.strokeStyle='#ffd600';ctx.lineWidth=2;roundRect(13,y-9,140,18.5,5);ctx.stroke();}
   ctx.globalAlpha=(u.side==='player'&&u.acted)?0.45:1;
   text(CLASSES[u.cls].icon,17,y,11.5,'#fff','left');
-  text(u.side==='player'?CLASSES[u.cls].short:CLASSES[u.cls].short,38,y,11,'#ffffff','left',true);
+  text((u.elite?'★':'')+CLASSES[u.cls].short,38,y,11,u.elite?'#ffd600':'#ffffff','left',true);
   text('HP'+u.hp,118,y,9.8,'#ffe082','right',true);
   text('⚡'+u.init,149,y,10.5,'#ffffff','right',true);
   ctx.globalAlpha=1;
@@ -955,13 +1080,13 @@ function drawTurnOrderPanel(){
  ctx.strokeStyle='#ff8a80';ctx.lineWidth=1.6;roundRect(13,oy,140,86,8);ctx.stroke();
  shadowText('🎯 OBJECTIVE',83,oy+14,12.5,'#ffcc80','center');
  wrapText(state.map.objective,19,oy+30,128,10.5,'#ffffff',13,3);
- text('☠ Pirates: '+aliveUnits('enemy').length,19,oy+68,11.5,'#ff8a80','left',true);
- text(state.fortCaptured?'🏰 SEIZED ✔':'🏰 Seize fort = WIN',19,oy+82,10.5,state.fortCaptured?'#69f0ae':'#ffd600','left',true);
+ text('☠ Pirates: '+aliveUnits('enemy').length+'  ★ELITE: '+aliveUnits('enemy').filter(u=>u.elite).length,19,oy+66,10.8,'#ff8a80','left',true);
+ text((state.fortCaptured?'🏰 SEIZED ✔':'🏰 Fort = WIN')+' · '+(state.shrineCaptured.size?'⛩ SHRINE ✔':'⛩ Shrine +2ATK'),19,oy+81,10.3,'#ffd600','left',true);
  shadowText('📜 BATTLE LOG',83,506,12,'#80d8ff','center');
  state.log.slice(0,5).forEach((line,i)=>wrapText(line,15,522+i*27,138,9.8,'#e1f5fe',11,2));
  ctx.fillStyle='rgba(255,255,255,.12)';roundRect(13,664,140,42,7);ctx.fill();
  text('🖱 blue=move red=attack',83,677,9.8,'#ffffff','center',true);
- text('⌨ Tab·Space·U·Esc',83,693,9.8,'#b3e5fc','center',true);
+ text('⌨ Tab·Space·U·T·Esc',83,693,9.8,'#b3e5fc','center',true);
 }
 function wrapText(str,x,y,maxW,size,color,lineH,maxLines){
  ctx.font=size+'px Verdana';ctx.fillStyle=color;ctx.textAlign='left';ctx.textBaseline='middle';
@@ -1002,8 +1127,9 @@ function drawUnitCard(){
  drawVolcano(RX+218,128,24);drawPalm(RX+22,156,0.75);drawPalm(RX+224,158,0.62);
  ctx.fillStyle='#37b24d';ctx.beginPath();ctx.ellipse(RCX,160,118,15,0,Math.PI,0);ctx.fill();
  drawWarrior(u,RCX-((u.cls==='cavalry'||u.cls==='rider')?10:0),122,u.cls==='boss'?1.35:1.18);
- shadowText(c.icon+' '+u.name,RCX,174,15,u.side==='player'?'#69f0ae':'#ff8a80','center');
- text(c.name+' · Lv'+u.level+(u.buffTurns>0?' · +'+u.buff+' ATK':'')+(u.stun?' · 💫 STUNNED':''),RCX,192,10.5,'#ffe082','center',true);
+ shadowText(c.icon+' '+(u.elite?'★ ELITE ':'')+u.name,RCX,174,u.elite?13.5:15,u.elite?'#ffd600':(u.side==='player'?'#69f0ae':'#ff8a80'),'center');
+ const status=(isFlanking(u)?' · ⚔ Flanking':'')+(inZoC(u)?' · ⚠ In ZoC':'');
+ text((status?'Lv'+u.level:c.short+' · Lv'+u.level)+(u.buffTurns>0?' · +'+u.buff+' ATK':'')+(u.stun?' · 💫 STUNNED':'')+status,RCX,192,10.5,status?'#ffcc80':'#ffe082','center',true);
  drawHpBar(RX+10,201,RW-20,15,u);
  shadowText('HP '+u.hp+' / '+u.maxHp,RCX,209,11.5,'#ffffff','center');
  if(u.side==='player')drawGaugeBar(RX+10,220,RW-20,15,u);
@@ -1029,8 +1155,9 @@ function drawUnitCard(){
 function drawHpBar(x,y,w,h,u){
  ctx.fillStyle='rgba(0,0,0,.55)';roundRect(x,y,w,h,h/2);ctx.fill();
  const pct=clamp(u.hp/u.maxHp,0,1);
- ctx.fillStyle=pct>0.55?'#00c853':(pct>0.28?'#ffb300':'#e53935');
+ ctx.fillStyle=u.elite?'#ffd600':(pct>0.55?'#00c853':(pct>0.28?'#ffb300':'#e53935'));
  if(pct>0){roundRect(x+1,y+1,(w-2)*pct,h-2,(h-2)/2);ctx.fill();}
+ if(u.elite){ctx.strokeStyle='#ffea00';ctx.lineWidth=1.8;roundRect(x,y,w,h,h/2);ctx.stroke();}
 }
 function drawActionPanel(){
  panel(RX,414,RW,298);
@@ -1038,14 +1165,14 @@ function drawActionPanel(){
  shadowText(state.phase==='player'?'⚔ COMMANDS':'🏴 PIRATES MOVING…',RCX,432,14.5,state.phase==='player'?'#ffd600':'#ff8a80','center');
  const sel=state.selected;
  addButton(RX+10,446,106,42,'↩ Undo',undoMove,{color:'#1565c0',size:13.5,disabled:!(state.undo&&sel===state.undo.unit&&!sel.acted)});
- addButton(RX+126,446,106,42,'✔ Wait',()=>{if(sel&&!sel.acted){captureFort(sel);finishUnitAction(sel);}},{color:'#546e7a',size:14,disabled:!(sel&&!sel.acted&&state.phase==='player')});
+ addButton(RX+126,446,106,42,'✔ Wait',()=>{if(sel&&!sel.acted){captureShrine(sel);captureFort(sel);finishUnitAction(sel);}},{color:'#546e7a',size:14,disabled:!(sel&&!sel.acted&&state.phase==='player')});
  addButton(RX+10,496,RW-20,54,'⏭ END TURN (Space)',endTurn,{color:'#d7263d',size:16.5,disabled:state.phase!=='player'||state.busy,hot:state.phase==='player'});
  const ready=aliveUnits('player').filter(u=>!u.acted).length;
  text(state.phase==='player'?('Heroes ready: '+ready+'/'+aliveUnits('player').length+' · Tab=next'):'Hold the line, Garuda!',RCX,566,11.5,'#b3e5fc','center',true);
- shadowText('🛡 COVER = terrain DEF + evade',RCX,590,11.5,'#a5ffbe','center');
- const legend=[['🌴','Forest +2/15%'],['🛕','Candi +2/10%'],['⛰','Hill +1/10%'],['💧','Sawah +1/10%'],['🏠','Village +1/5%'],['🏰','Fort +3/10%'],['🌊','Water ✕'],['🌋','Rock ✕']];
+ shadowText('⚔ FLANK +30% · 👁 THREAT (T) · 🛡 COVER',RCX,590,11.5,'#a5ffbe','center');
+ const legend=[['🌴','Forest +2/15%'],['🛕','Candi +2/10%'],['⛰','Hill +1/10%'],['💧','Sawah +1/10%'],['🏠','Village +1/5%'],['🏰','Fort +3/10%'],['⛩','Shrine +2 ATK'],['🌊🌋','Water/Rock ✕']];
  legend.forEach((l,i)=>text(l[0]+' '+l[1],RX+14+(i%2)*118,612+Math.floor(i/2)*24,10.8,'#e1f5fe','left',true));
- text('↩ Enemies counterattack in range!',RCX,700,10.8,'#ffcc80','center',true);
+ text('↩ Counter in range · ⚠ ZoC = opportunity atk!',RCX,700,10.8,'#ffcc80','center',true);
 }
 function drawForecastPanel(){
  const f=state.forecast;
@@ -1054,12 +1181,16 @@ function drawForecastPanel(){
  drawWarrior(f.attacker,RX+58,484,0.85);drawWarrior(f.defender,RX+RW-58,484,0.85);
  shadowText('VS',RCX,478,21,'#ff5252','center');
  text(CLASSES[f.attacker.cls].short+' HP'+f.attacker.hp,RX+58,516,10.5,'#69f0ae','center',true);
- text(CLASSES[f.defender.cls].short+' HP'+f.defender.hp,RX+RW-58,516,10.5,'#ff8a80','center',true);
- ctx.fillStyle='rgba(0,0,0,.42)';roundRect(RX+10,528,RW-20,92,8);ctx.fill();
- shadowText('💥 '+f.dmg+' DMG'+(f.kill?'  ☠ KILL!':'')+'    🎯 '+f.hit+'% HIT',RCX,546,16,'#ffffff','center');
- text('🛡 '+f.cover,RCX,570,10.8,'#a5ffbe','center',true);
- shadowText(f.counter?('↩ COUNTERATTACK: '+f.counter.dmg+' dmg · '+f.counter.hit+'%'):'↩ No counter-attack (out of range)',RCX,594,12.5,f.counter?'#ffb74d':'#a5d6a7','center');
- if(f.attacker.side==='player')drawGaugeBar(RX+16,606,RW-32,13,f.attacker);
+ text((f.defender.elite?'★ELITE ':'')+CLASSES[f.defender.cls].short+' HP'+f.defender.hp,RX+RW-58,516,10.5,f.defender.elite?'#ffd600':'#ff8a80','center',true);
+ ctx.fillStyle='rgba(0,0,0,.42)';roundRect(RX+10,526,RW-20,98,8);ctx.fill();
+ shadowText('💥 '+f.dmg+' DMG'+(f.kill?'  ☠ KILL!':'')+'    🎯 '+f.hit+'% HIT',RCX,541,16,'#ffffff','center');
+ text('🛡 '+f.cover,RCX,559,10.5,'#a5ffbe','center',true);
+ if(f.flank){ctx.fillStyle='#d7263d';roundRect(RCX-86,568,172,20,10);ctx.fill();
+  ctx.strokeStyle='#ffd600';ctx.lineWidth=2;roundRect(RCX-86,568,172,20,10);ctx.stroke();
+  shadowText('⚔ FLANK +30%',RCX,579,13.5,'#ffea00','center');}
+ else text(f.flankText,RCX,578,10,'#ffcc80','center',true);
+ shadowText(f.counter?('↩ COUNTERATTACK: '+f.counter.dmg+' dmg · '+f.counter.hit+'%'+(f.counter.flank?' ⚔FLANK':'')):'↩ No counter-attack (out of range)',RCX,600,12,f.counter?'#ffb74d':'#a5d6a7','center');
+ if(f.attacker.side==='player')drawGaugeBar(RX+16,610,RW-32,12,f.attacker);
  addButton(RX+10,630,106,62,'⚔ ATTACK!',()=>{const a=f.attacker,d=f.defender;state.forecast=null;performAttack(a,d);finishUnitAction(a);},{color:'#d7263d',size:15.5,hot:true});
  addButton(RX+126,630,106,62,'✖ Cancel',()=>{state.forecast=null;},{color:'#546e7a',size:14.5});
 }
@@ -1081,6 +1212,26 @@ function drawBattlefield(){
  ctx.save();ctx.translate(shakeX,shakeY);
  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)
   drawTerrainTile(state.terrain[y][x],x,y,GX+x*TILE,GY+y*TILE);
+ // THREAT OVERLAY: red diagonal wash on tiles pirates can hit next turn
+ if(state.threat){
+  for(const k of threatTiles()){
+   const[x,y]=k.split(',').map(Number),px=GX+x*TILE,py=GY+y*TILE;
+   ctx.fillStyle='rgba(255,23,68,.26)';ctx.fillRect(px+1,py+1,TILE-2,TILE-2);
+   ctx.save();ctx.beginPath();ctx.rect(px+1,py+1,TILE-2,TILE-2);ctx.clip();
+   ctx.strokeStyle='rgba(255,80,80,.5)';ctx.lineWidth=2;
+   for(let i=-2;i<4;i++){ctx.beginPath();ctx.moveTo(px+i*24,py+TILE);ctx.lineTo(px+i*24+TILE,py);ctx.stroke();}
+   ctx.restore();
+  }
+ }
+ // ZONE OF CONTROL: deeper pink + ⚠ beside every pirate (threat on, or hero selected)
+ if(state.threat||(state.selected&&state.selected.side==='player')){
+  for(const k of zocTiles()){
+   const[x,y]=k.split(',').map(Number),px=GX+x*TILE,py=GY+y*TILE;
+   ctx.fillStyle='rgba(255,0,90,.34)';ctx.fillRect(px+2,py+2,TILE-4,TILE-4);
+   ctx.strokeStyle='rgba(255,0,90,.85)';ctx.lineWidth=2;ctx.strokeRect(px+2.5,py+2.5,TILE-5,TILE-5);
+   shadowText('⚠',px+11,py+11,12,'#ffffff','center');
+  }
+ }
  // move range: FILLED blue tiles; attack range: FILLED red tiles
  if(state.phase==='player'&&state.selected&&!state.selected.acted){
   const sel=state.selected;
@@ -1150,18 +1301,19 @@ function drawBattlefield(){
   const px=GX+u.px*TILE+TILE/2, py=GY+u.py*TILE+TILE/2+4;
   const bob=Math.sin(state.time*0.004+u.id*1.7)*1.6;
   // side ring
-  ctx.strokeStyle=u.side==='player'?'#00e5ff':'#ff1744';ctx.lineWidth=state.selected===u?4:2.6;
+  ctx.strokeStyle=u.elite?'#ffd600':(u.side==='player'?'#00e5ff':'#ff1744');ctx.lineWidth=state.selected===u||u.elite?4:2.6;
   ctx.beginPath();ctx.ellipse(px,py+27,25,8.5,0,0,7);ctx.stroke();
   if(state.selected===u){ctx.fillStyle='rgba(255,214,0,.3)';ctx.beginPath();ctx.ellipse(px,py+27,28,10,0,0,7);ctx.fill();
    shadowText('▼',px,py-54+Math.sin(state.time*0.008)*3,18,'#ffd600','center');}
   drawWarrior(u,px,py+bob,u.cls==='boss'?1.5:1.2);
   // name + HP bar above unit
-  const label=(u.side==='player'?CLASSES[u.cls].short:CLASSES[u.cls].short)+' Lv'+u.level;
+  const label=(u.elite?'★ ELITE ':'')+CLASSES[u.cls].short+' Lv'+u.level;
   ctx.font='bold 10px Verdana';const tw=ctx.measureText(label).width+10;
-  ctx.fillStyle=u.side==='player'?'rgba(0,77,64,.88)':'rgba(96,10,10,.88)';
-  roundRect(px-tw/2,py-50,tw,15,4);ctx.fill();
-  text(label,px,py-42,10.5,'#ffffff','center',true);
-  drawHpBar(px-25,py+30,50,7.5,u);
+  ctx.fillStyle=u.elite?'rgba(120,72,0,.94)':(u.side==='player'?'rgba(0,77,64,.88)':'rgba(96,10,10,.88)');
+  roundRect(px-tw/2,py-(u.elite?56:50),tw,15,4);ctx.fill();
+  if(u.elite){ctx.strokeStyle='#ffd600';ctx.lineWidth=1.6;roundRect(px-tw/2,py-56,tw,15,4);ctx.stroke();}
+  text(label,px,py-(u.elite?48:42),10.5,u.elite?'#ffea00':'#ffffff','center',true);
+  if(u.elite)drawHpBar(px-31,py+29,62,10,u);else drawHpBar(px-25,py+30,50,7.5,u);
   if(u.side==='player'&&u.gauge>0){ctx.fillStyle='rgba(0,0,0,.5)';roundRect(px-25,py+38.5,50,4.6,2);ctx.fill();ctx.fillStyle=u.gauge>=100?'#e040fb':'#ab47bc';roundRect(px-24,py+39.3,48*clamp(u.gauge/100,0,1),3,1.5);ctx.fill();}
   if(u.cooldown===0&&u.side==='player'&&!u.acted)shadowText('✨',px+24,py-34,12,'#ffffff','center');
   if(u.stun>0)shadowText('💫',px-24,py-34,13,'#ffffff','center');
@@ -1180,7 +1332,7 @@ function drawBattlefield(){
 function drawCampaignScreen(){
  shadowText('🦅 GARUDA TACTICS',640,86,54,'#ffd600','center');
  shadowText('Turn-based tactics across the Nusantara seas',640,128,19,'#ffffff','center');
- text('Command 6 heroes · 4 island maps · terrain, skills, boss finale',640,156,14,'#b3e5fc','center',true);
+ text('Flank · Zone of Control · Shrine Seize · Threat Overlay · ★ Elites · Boss finale',640,156,14,'#b3e5fc','center',true);
  drawShip(150,250,1);drawShip(1130,240,-1);drawVolcano(1160,470,74);drawIsland(120,520,150);
  MAPS.forEach((m,i)=>{
   const x=196+i*232,y=196,w=208,h=330,locked=i>campaign.unlocked;
@@ -1188,7 +1340,7 @@ function drawCampaignScreen(){
   // mini map preview from real terrain
   for(let ty=0;ty<ROWS;ty++)for(let tx=0;tx<COLS;tx++){
    const ch=m.terrain[ty][tx];
-   ctx.fillStyle={'F':'#0e8a3e','~':'#00a9e8','H':'#b8d93a','M':'#795548','V':'#ffb74d','C':'#b71c1c','R':'#e0aa54','S':'#ffe08a','.':'#37c94f','W':'#19b8a6','T':'#8d8578'}[ch];
+   ctx.fillStyle={'F':'#0e8a3e','~':'#00a9e8','H':'#b8d93a','M':'#795548','V':'#ffb74d','C':'#b71c1c','R':'#e0aa54','S':'#ffe08a','.':'#37c94f','W':'#19b8a6','T':'#8d8578','Q':'#ffd600'}[ch];
    ctx.fillRect(x+16+tx*14.6,y+18+ty*14.6,13.6,13.6);
   }
   if(i===3)shadowText('☠ BOSS',x+w/2,y+150,17,'#ff5252','center');
@@ -1235,21 +1387,24 @@ function drawEndOverlay(){
 }
 function drawHelpOverlay(){
  ctx.fillStyle='rgba(2,20,30,.78)';ctx.fillRect(0,52,W,H-52);
- panel(290,110,700,500);
- shadowText('❓ HOW TO PLAY',640,146,28,'#ffd600','center');
+ panel(250,72,780,560);
+ shadowText('❓ HOW TO PLAY',640,104,28,'#ffd600','center');
  const lines=[
   '🎯 Goal: defeat every pirate — or SEIZE their fortress 🏰 to win instantly — on 4 island maps.',
   '🖱 Click a hero: filled BLUE tiles = movement (terrain costs), filled RED tiles = attack range.',
-  '⚔ Click a red pirate for the forecast: damage, hit %, COVER bonus, and their COUNTERATTACK.',
+  '⚔ FLANKING: apit musuh dengan 2 hero bersebelahan = +30% damage (badge di forecast). Musuh juga bisa!',
+  '⚠ ZONE OF CONTROL: tile ⚠ di samping musuh berbahaya — bergerak KELUAR darinya memicu OPPORTUNITY ATTACK (½ ATK, 75%).',
+  '👁 THREAT OVERLAY (tombol / T): tile merah = jangkauan serangan bajak laut giliran berikutnya.',
+  '★ ELITE pirates bermahkota emas: HP +50%, ATK +2 — bunuh untuk +100 gold & +150 score.',
+  '⛩ SHRINE: akhiri gerak hero di candi emas = SEIZE, seluruh tim +2 ATK selama 3 giliran + heal/gold.',
   '✨ Skills (3-turn cooldown) + ⚡ COMBO gauge: fight to fill it, then cast EMPOWERED with no cooldown!',
-  '🛡 COVER: 🌴 Forest/🛕 Candi +2 DEF · ⛰ Hill/💧 Sawah +1 · 🏰 Fort +3 — less damage, more misses.',
-  '🏠 Capture villages for gold + healing, SEIZE the fort to win. Heroes gain XP and level up.',
-  '⏳ Turn order panel shows initiative; pirates move after you END TURN.',
-  '⌨ Arrows/WASD cursor · Enter select · Tab next hero · Space end turn · U undo · Esc cancel.',
-  '🦅 Classes: Garuda Panglima, Tombak, Pemanah, Kavaleri, Meriam, Tabib — vs the Kapten Perompak!'
+  '🛡 COVER: 🌴 Forest/🛕 Candi/⛩ Shrine +2 DEF · ⛰ Hill/💧 Sawah +1 · 🏰 Fort +3.',
+  '🏠 Capture villages for gold + healing. Forecast shows damage, hit %, cover, flank, counterattack.',
+  '⌨ Arrows/WASD · Enter · Tab next hero · Space end turn · U undo · T threat · Esc cancel.',
+  '🦅 Garuda Panglima, Tombak, Pemanah, Kavaleri, Meriam, Tabib — vs Kapten Perompak!'
  ];
- lines.forEach((l,i)=>wrapText(l,330,190+i*46,620,14.5,'#ffffff',19));
- addButton(540,548,200,46,'✔ CLOSE',()=>{state.help=false;},{color:'#0e7c5b',size:16,hot:true});
+ lines.forEach((l,i)=>wrapText(l,292,140+i*36,700,13.5,'#ffffff',17));
+ addButton(540,578,200,42,'✔ CLOSE',()=>{state.help=false;},{color:'#0e7c5b',size:16,hot:true});
 }
 function drawPauseOverlay(){
  ctx.fillStyle='rgba(2,20,30,.7)';ctx.fillRect(0,52,W,H-52);
@@ -1283,50 +1438,55 @@ function gameLoop(now){render(now);requestAnimationFrame(gameLoop);}
 function place(unit,x,y,hp){unit.x=x;unit.y=y;unit.px=x;unit.py=y;if(hp)unit.hp=hp;}
 function setupShot(n){
  campaign.unlocked=3;
- if(n===1){ // COVER: attack moment — forecast + counter + filled ranges + skill fx
-  startMap(2); state.turn=4; state.gold=340; state.score=1250; state.kills=3;
+ if(n===1){ // COVER: cavalry on seized shrine FLANKS the crowned ELITE brute in forest cover
+  startMap(2); state.turn=4; state.gold=400; state.score=1400; state.kills=3; state.threat=true;
   const h=aliveUnits('player'),e=aliveUnits('enemy');
-  place(h[0],4,4,29);place(h[1],5,5,24);place(h[2],3,3,20);place(h[3],5,3,27);place(h[4],2,5,26);place(h[5],3,6,22);
-  place(e[0],6,3,31);place(e[1],8,2,18);place(e[2],7,5,23);place(e[3],8,5,26);place(e[4],9,4,22);place(e[5],6,6,19);place(e[6],9,6,34);place(e[7],8,1,24);
-  h[1].acted=true;h[4].cooldown=2;h[3].gauge=100;h[0].gauge=65;h[2].gauge=80;
-  state.captured.add(key(3,6));
-  state.fx.push({x1:3,y1:3,x2:8,y2:2,color:'#e040fb',label:'Arrow Rain!'});
-  
-  addLog('🏹 Arrow Rain hits Pirate Gunner for 8 HP.');
-  addLog('🏠 Village captured by Dewi Tabib! +80 gold.');
-  addLog('⚡ Raka Kavaleri COMBO gauge full!');
-  selectUnit(h[3]); // cavalry next to brute: blue move + red targets
-  state.forecast=forecastAttack(h[3],e[0]); // forecast + counterattack visible on cover
- }else if(n===2){ // forecast vs cover terrain + empowered skill card
-  startMap(1); state.turn=3; state.gold=260; state.score=820; state.kills=2;
+  place(h[0],9,4,29);place(h[1],5,5,24);place(h[2],4,3,20);place(h[3],8,3,27);place(h[4],3,5,26);place(h[5],4,6,22);
+  place(e[0],9,3,48);place(e[1],10,2,18);place(e[2],9,5,23);place(e[3],10,4,26);place(e[4],10,5,19);place(e[5],6,5,19);place(e[6],9,7,52);place(e[7],8,1,24);
+  h[1].acted=true;h[4].cooldown=2;h[3].gauge=100;h[0].gauge=65;h[2].gauge=80;h[3].moved=true;
+  state.shrineCaptured.add(key(8,3)); // cavalry stands on the golden seized shrine
+  h.forEach(u=>{u.buff=2;u.buffTurns=3;});
+  state.fx.push({x1:4,y1:3,x2:10,y2:2,color:'#e040fb',label:'Arrow Rain!'});
+  state.fx.push({x1:3,y1:5,x2:9,y2:5,color:'#ff9100',label:'Cannon Blast!'});
+  selectUnit(h[3]);
+  state.forecast=forecastAttack(h[3],e[0]); // FLANK + cover + counterattack in one panel
+  addLog('⚔ FLANK! Kavaleri + Garuda apit ★ ELITE Brute: +30% damage!');
+  addLog('⛩ SHRINE SEIZED! Whole team +2 ATK for 3 turns.');
+  addLog('👁 Threat overlay ON · ⚠ pink tiles = Zone of Control.');
+  addLog('⚡ Raka Kavaleri COMBO gauge full — skill EMPOWERED!');
+ }else if(n===2){ // threat overlay + seized shrine + forecast vs crowned ELITE brute (flanked)
+  startMap(1); state.turn=3; state.gold=320; state.score=980; state.kills=2; state.threat=true;
   const h=aliveUnits('player'),e=aliveUnits('enemy');
-  place(h[0],4,4,31);place(h[1],5,5,26);place(h[2],5,3,21);place(h[3],4,6,28);place(h[4],3,4,24);place(h[5],3,5,24);
-  place(e[0],8,3,24);place(e[1],8,4,17);place(e[2],7,5,25);place(e[3],8,6,36);place(e[4],7,7,22);place(e[5],9,5,20);place(e[6],8,2,26);
-  h[2].gauge=100;h[0].gauge=45;
-  state.fx.push({x1:5,y1:3,x2:8,y2:3,color:'#ffd600',label:'Arrow Rain ready!'});
+  place(h[0],9,6,31);place(h[1],8,4,26);place(h[2],6,4,21);place(h[3],8,6,28);place(h[4],3,4,24);place(h[5],4,5,24);
+  place(e[0],9,2,38);place(e[1],10,3,17);place(e[2],7,4,25);place(e[3],8,5,44);place(e[4],8,7,22);place(e[5],10,7,20);place(e[6],10,4,26);
+  h[2].gauge=100;h[0].gauge=45;h[2].moved=true;
+  state.shrineCaptured.add(key(9,6)); // Garuda stands on the golden seized shrine
+  h.forEach(u=>{u.buff=2;u.buffTurns=3;});
+  state.fx.push({x1:6,y1:4,x2:8,y2:5,color:'#ffd600',label:'Arrow Rain ready!'});
   selectUnit(h[2]);
-  state.forecast=forecastAttack(h[2],e[0]);
-  addLog('🛡 Pirate Rider hides in cover — check the forecast!');
-  addLog('⚡ Sari Pemanah COMBO full: Arrow Rain EMPOWERED.');
+  state.forecast=forecastAttack(h[2],e[3]); // vs ELITE, flanked by Tombak + Kavaleri
+  addLog('⚔ FLANK! Tombak + Kavaleri apit ★ ELITE Brute.');
+  addLog('⛩ SHRINE SEIZED by Garuda — team +2 ATK!');
+  addLog('👁 Threat overlay: red wash = pirate reach, ⚠ = ZoC.');
  }else if(n===3){ // boss finale: garuda forecast vs raider, boss looming, seize target
-  startMap(3); state.turn=5; state.gold=520; state.score=2100; state.kills=4;
+  startMap(3); state.turn=5; state.gold=520; state.score=2100; state.kills=4; state.threat=true;
   const h=aliveUnits('player'),e=aliveUnits('enemy');
   place(h[0],7,4,30);place(h[1],6,5,25);place(h[2],4,3,20);place(h[3],6,3,27);place(h[4],3,5,23);place(h[5],4,6,21);
-  place(e[0],9,4,48);place(e[1],8,3,33);place(e[2],8,5,35);place(e[3],10,2,19);place(e[4],10,6,21);
+  place(e[0],9,4,48);place(e[1],8,3,46);place(e[2],8,5,35);place(e[3],10,2,19);place(e[4],10,6,21);
   place(e[5],7,2,24);place(e[6],7,6,25);place(e[7],8,4,22);place(e[8],9,3,20);
   h[0].gauge=100;h[3].gauge=70;
   state.fx.push({x1:4,y1:3,x2:10,y2:2,color:'#e040fb',label:'Arrow Rain!'});
-  
-  addLog('☠ Kapten Perompak: "The fortress is MINE!"');
-  addLog('🏰 Seize the fortress (top-right) to win instantly!');
   selectUnit(h[0]);
   state.forecast=forecastAttack(h[0],e[7]);
+  addLog('☠ Kapten Perompak + ★ ELITE Brute guard the fortress!');
+  addLog('⛩ Seize the shrine (right) for +2 ATK team · 👁 threat ON.');
+  addLog('⚠ Pink ZoC tiles: leaving one invites an opportunity attack!');
  }else if(n===4){ // victory screen over the fortress map
   startMap(3); state.turn=7; state.gold=860; state.score=2850; state.kills=9;
   const h=aliveUnits('player');
   place(h[0],8,4,26);place(h[1],7,5,22);place(h[2],6,3,18);place(h[3],9,3,24);place(h[4],6,5,20);place(h[5],7,6,24);
   aliveUnits('enemy').forEach(u=>{u.alive=false;u.hp=0;});
-  state.captured.add(key(11,0));
+  state.captured.add(key(11,0));state.shrineCaptured.add(key(10,5));
   selectUnit(h[0]);
   winMap();
  }
@@ -1384,6 +1544,28 @@ else if(params.has('test')){
   results.push('victory:'+(checkVictory()&&state.screen==='victory'));
   startMap(0); aliveUnits('player').forEach(u=>{u.alive=false;});
   results.push('defeat:'+(checkVictory()&&state.screen==='defeat'));
+  // v3 mechanics: elite, flanking, threat overlay, shrine buff, ZoC opportunity
+  startMap(0);
+  const elites=aliveUnits('enemy').filter(u=>u.elite);
+  results.push('elite:'+(elites.length>=1&&elites.every(u=>u.maxHp>CLASSES[u.cls].hp&&u.atk===CLASSES[u.cls].atk+2)));
+  const cav=aliveUnits('player')[3],gar=aliveUnits('player')[0],prey=aliveUnits('enemy')[2];
+  place(prey,5,4);place(cav,4,4);place(gar,0,0);
+  const fSolo=forecastAttack(cav,prey);
+  place(gar,6,4); // second hero pincers the prey
+  const fFlank=forecastAttack(cav,prey);
+  results.push('flank-bonus:'+(!fSolo.flank&&fFlank.flank&&fFlank.dmg>fSolo.dmg));
+  const threatBefore=state.threat,threatCount=threatTiles().size;
+  const toggledOff=toggleThreat()===false,toggledOn=toggleThreat()===true;
+  results.push('threat-overlay:'+(threatBefore&&threatCount>0&&toggledOff&&toggledOn&&zocTiles().size>0));
+  const spear2=aliveUnits('player')[1]; place(spear2,7,5); // map1 shrine tile
+  const atkBefore=effectiveAtk(cav);
+  results.push('shrine-buff:'+(captureShrine(spear2)&&state.shrineCaptured.has(key(7,5))&&effectiveAtk(cav)===atkBefore+2&&cav.buffTurns>0));
+  startMap(0); seedRandom(42);
+  const runner=aliveUnits('player')[3],guard=aliveUnits('enemy')[0];
+  place(guard,9,2);place(runner,6,2); // runner already at destination, leaving (8,2) beside guard
+  const runnerHp=runner.hp;
+  const oppHit=opportunityAttack(runner,8,2,6,2);
+  results.push('zoc-opportunity:'+(oppHit&&runner.hp<runnerHp&&state.log.some(l=>/OPPORTUNITY/.test(l))));
   startMap(1); results.push('restart-map2:'+(state.screen==='battle'&&aliveUnits('enemy').length===7));
  }catch(err){results.push('ERROR:'+err.message);}
  document.title='GARUDA-TEST '+results.join(' ');
@@ -1394,5 +1576,6 @@ else if(params.has('test')){
 else{render(0);}
 requestAnimationFrame(gameLoop);
 window.__garuda={get state(){return state;},get campaign(){return campaign;},
- startMap,selectUnit,endTurn,castSkill,captureFort,checkVictory,forecastAttack,aliveUnits,setupShot,handleTileClick,performAttack,terrainAt};
+ startMap,selectUnit,endTurn,castSkill,captureFort,captureShrine,checkVictory,forecastAttack,aliveUnits,setupShot,handleTileClick,performAttack,terrainAt,
+ flankCount,inZoC,threatTiles,zocTiles,toggleThreat,opportunityAttack};
 </script></body></html>
