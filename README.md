@@ -1,10 +1,10 @@
-# Garuda Tactics v6 — 12 Classes, 36 Skills, 12 Maps, 4 Squad Synergies, Skill Cards, Shop & Recruit, LETHAL Forecast, Boss Rush
+# Garuda Tactics v7 — Clean Battle HUD, 12 Classes, 36 Skills, 12 Maps, LETHAL Forecast, Shop & Recruit, Boss Rush
 
 [![make.fun](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
 [![make.fun rank](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/micayuna/best-turn-based-tactics-game-20261213-1600/rank.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600/leaderboard)
 [![make.fun reward](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/micayuna/best-turn-based-tactics-game-20261213-1600/reward.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
 
-**THE RULE: FLANK +30% DMG · SHRINE +2 ATK TEAM · RED ARROWS = PIRATE INTENT · ZoC = FREE HIT · SYNERGY CHIPS = REAL ATK**
+**THE RULE: FLANK +30% DMG · SHRINE +2 ATK TEAM · RED ARROWS = PIRATE INTENT · ZoC = FREE HIT**
 
 Turn-based grid tactics across the Nusantara seas. Pick a squad of 6 from
 **12 hero classes** (Garuda Panglima, Tombak, Pemanah, Kavaleri, Meriam,
@@ -40,18 +40,22 @@ objectives (rout, seize fort, seize shrine, defeat boss, survive) and
   and taking damage fills the combo gauge — at 100% the next skill is
   EMPOWERED and ignores cooldown.
 - **Items:** Potion (+14 HP x3), Tonic (+50 gauge x2), Ward (+10 shield x2).
-- **v6 battle HUD:** top bar (Round / team HP / coins + Campaign/Roster/Shop/
-  Help), 4 squad **synergy chips** computed from your real squad (Barisan
-  Tombak, Hujan Panah, Lingkaran Tabib, Api & Petir — active ones really add
-  ATK), clickable squad sidebar, giant unit panel (portrait, level stars,
-  role, class chip, HP, ATK/DEF/MOVE/HIT/RNG, terrain + buffs + shield),
-  giant forecast (damage, hit %, crit, counter, combo/link hint, red
-  **LETHAL** badge), bottom **skill cards** (type/range/cooldown, click to
-  cast) + orange **REKRUT & TOKO** card, jumbo orange END TURN.
+- **v7 CLEAN battle HUD (rebuilt after v6's cluttered cover):** calm navy
+  panels, big plain green grid tiles with one simple decoration each
+  (tree / mountain / wave / house), units with a small HP bar above and
+  **no stacked name plates**, one small event banner pill at the top of
+  the grid, tidy squad sidebar (round portrait + name + HP + HP bar),
+  clean unit card (round portrait, big name, stars, role, green HP bar,
+  5 big stats ATK/DEF/MOVE/HIT/RNG), clean forecast (giant damage /
+  hit % / crit, one flank+cover+counter line, red **LETHAL** badge,
+  ATTACK button), tidy item + Wait/Undo row, jumbo orange **END TURN**,
+  3 skill cards + orange REKRUT & TOKO card along the bottom, one-line
+  synergy strip and one-line footer. No giant banner, no log panel, no
+  objective block on the cover. Every v6 feature still works — 33 click
+  tests and 50 unit tests pass (`?test=1`), 0 console errors.
 - **Shop & recruit:** spend gold on potions/tonics/wards, team jamu heal,
   silat training (+1 team ATK this battle), or recruit a bench hero into the
-  last squad slot for the next map. Every button works — 31 click tests and
-  50 unit tests pass (`?test=1`).
+  last squad slot for the next map.
 - **Elites:** crowned pirates (+50% HP, +2 ATK) drop bonus gold/score.
 - **Controls:** mouse click hero → blue move tiles / red attack tiles;
   arrow keys, Enter, Tab next hero, W wait, Space end turn, U undo,
