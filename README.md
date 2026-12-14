@@ -1,4 +1,4 @@
-# Garuda Tactics — Flanking, Zone of Control & Shrine Seize: Threat Overlay, Elites, 4 Island Maps, Boss Finale
+# Garuda Tactics — Giant Heroes: Flanking, Zone of Control & Shrine Seize, Threat Overlay, Elites, Boss Finale
 
 [![make.fun](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600)
 [![make.fun rank](https://make.fun/badge/best-turn-based-tactics-game-20261213-1600/micayuna/best-turn-based-tactics-game-20261213-1600/rank.svg)](https://make.fun/bounty/best-turn-based-tactics-game-20261213-1600/leaderboard)
